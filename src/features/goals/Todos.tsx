@@ -346,7 +346,7 @@ function byCategory(items: Todo[], cats: CategoryInfo[]) {
   ]
 }
 
-export type Draft = Partial<Todo> & { title: string }
+type Draft = Partial<Todo> & { title: string }
 
 /** „HH:MM“ plus eine Stunde, höchstens bis 23 Uhr */
 const plusHour = (time: string) => `${String(Math.min(+time.slice(0, 2) + 1, 23)).padStart(2, '0')}${time.slice(2)}`
@@ -358,7 +358,7 @@ function nowRounded() {
   return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
 }
 
-export function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
+function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [title, setTitle] = useState(todo.title)
   const [due, setDue] = useState(todo.due)
   const [category, setCategory] = useState(todo.category)
