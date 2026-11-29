@@ -4,14 +4,16 @@ import type { Todo } from '../../lib/db'
 /** Sonntag der nächsten Woche */
 export const endOfNextWeek = () => addDays(endOfWeek(), 7)
 
-export type HorizonId = 'heute' | 'woche' | 'naechste' | 'monat' | 'jahr' | 'ohne'
+export type HorizonId = 'heute' | 'morgen' | 'woche' | 'naechste' | 'monat' | 'jahr' | 'ohne'
 
 /**
  * Zeithorizonte für To-dos. Gespeichert wird das daraus berechnete Fälligkeitsdatum – „Nächste Woche“ ist also der
  * Sonntag der nächsten Woche und rutscht mit Wochenbeginn von selbst in „Diese Woche“ (die Gruppe wird immer neu berechnet).
+ * `fixed`: ein konkreter Tag (steht im Kalender) statt eines Zeitraum-Endes.
  */
-export const HORIZONS: ReadonlyArray<{ id: HorizonId; label: string; due: () => string | undefined }> = [
-  { id: 'heute', label: 'Heute', due: today },
+export const HORIZONS: ReadonlyArray<{ id: HorizonId; label: string; due: () => string | undefined; fixed?: boolean }> = [
+  { id: 'heute', label: 'Heute', due: today, fixed: true },
+  { id: 'morgen', label: 'Morgen', due: () => addDays(today(), 1), fixed: true },
   { id: 'woche', label: 'Diese Woche', due: () => endOfWeek() },
   { id: 'naechste', label: 'Nächste Woche', due: endOfNextWeek },
   { id: 'monat', label: 'Diesen Monat', due: () => endOfMonth() },
@@ -19,8 +21,12 @@ export const HORIZONS: ReadonlyArray<{ id: HorizonId; label: string; due: () => 
   { id: 'ohne', label: 'Ohne Termin', due: () => undefined },
 ]
 
-/** Welcher Horizont passt genau zu diesem Datum? (undefined = eigenes Datum) */
-export const horizonOf = (due: string | undefined) => HORIZONS.find((h) => h.due() === due)?.id
+/**
+ * Welcher Horizont passt genau zu diesem Datum? (undefined = eigenes Datum)
+ * Mit `fixed` nur Heute/Morgen, ohne nur die Zeiträume – samstags ist „Morgen“ sonst dasselbe Datum wie „Diese Woche“.
+ */
+export const horizonOf = (due: string | undefined, fixed?: boolean) =>
+  HORIZONS.find((h) => h.due() === due && (fixed === undefined || !!h.fixed === fixed))?.id
 
 /** Gruppen für die To-do-Liste, in Anzeigereihenfolge. */
 export const GROUPS = ['überfällig', 'heute', 'woche', 'naechste', 'monat', 'jahr', 'später', 'ohne'] as const

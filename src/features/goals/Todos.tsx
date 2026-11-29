@@ -426,11 +426,13 @@ export function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void
         <div className="space-y-2">
           <span className="block text-sm font-semibold">Zeitraum</span>
           <Chips
-            value={fixed && horizonOf(due) !== 'heute' ? undefined : horizonOf(due)}
+            // Fester Tag: nur Heute/Morgen markieren, sonst ein eigenes Datum; Zeitraum: nur die Zeiträume (heute bleibt immer „Heute“)
+            value={due === today() ? 'heute' : horizonOf(due, due ? fixed : false)}
             options={HORIZONS}
             onChange={(id) => {
-              changeDue(HORIZONS.find((h) => h.id === id)!.due())
-              setFixed(id === 'heute')
+              const h = HORIZONS.find((x) => x.id === id)!
+              changeDue(h.due())
+              setFixed(!!h.fixed)
             }}
           />
           <input
