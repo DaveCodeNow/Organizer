@@ -215,12 +215,15 @@ export function Chips<T extends string>({
 }
 
 /** Runder Abhak-Kreis (nur Anzeige – der umgebende Button übernimmt die Bedienung). */
-export function CheckCircle({ checked, small }: { checked: boolean; small?: boolean }) {
+export function CheckCircle({ checked, small, color }: { checked: boolean; small?: boolean; color?: string }) {
   return (
     <span
+      data-check
       className={`grid shrink-0 place-items-center rounded-full border-2 transition ${small ? 'size-5' : 'size-6'} ${
         checked ? 'border-brand bg-brand text-surface animate-[pop_.25s_ease-out]' : 'border-caramel'
       }`}
+      // Abhak-Feier: kurz in der Farbe der Kategorie statt Salbeigrün
+      style={checked && color ? { background: color, borderColor: color } : undefined}
     >
       {checked && <Check size={small ? 12 : 14} strokeWidth={3} />}
     </span>

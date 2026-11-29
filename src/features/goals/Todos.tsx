@@ -12,6 +12,7 @@ import { LevelDots, LevelPicker, ReviewCard, WeekProgress } from './PointsUI'
 import { toast } from '../../components/Toast'
 import { TimePicker } from '../../components/TimePicker'
 import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
+import { useCheckTodo } from './useCheckTodo'
 
 
 export function Todos({ onReport, colors }: { onReport: (week: string) => void; colors?: boolean }) {
@@ -91,7 +92,10 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
 
           {groups.map((g) => {
             // Farbmodus: eine Farbe je Kategorie für die ganze Gruppe – im Zeitplan und bei den Kategorie-Zeilen gleich
-            const tints = colors ? categoryTints(byCategory(g.items, cats).flatMap((b) => (b.cat ? [b.cat.id] : [])), cats) : undefined
+            // Die Farben gelten immer für die Abhak-Feier, als Fläche der Kategorie-Zeilen nur im Farbmodus
+            const groupTints = categoryTints(byCategory(g.items, cats).flatMap((b) => (b.cat ? [b.cat.id] : [])), cats)
+            const tints = colors ? groupTints : undefined
+            const tintOf = (t: Todo) => (t.category ? groupTints.get(t.category) : undefined)
             return (
             <Fragment key={g.id}>
               <section>
@@ -131,7 +135,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                         return (
                           <Fragment key={t.id}>
                             {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} />}
-                            <TodoRow todo={t} group={g.id} timed hideCategory onEdit={() => setEditing(t)} />
+                            <TodoRow todo={t} group={g.id} timed hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />
                           </Fragment>
                         )
                       })}
@@ -144,7 +148,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                     const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
                       b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} />,
-                      ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory onEdit={() => setEditing(t)} />),
+                      ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />),
                     ]
                   })}
                 </ul>
@@ -219,11 +223,14 @@ function TodoRow({
   planned,
   hideCategory,
   timed,
+  tint,
   onEdit,
 }: {
   todo: Todo
   group?: GroupId
   planned?: boolean
+  /** Farbe der Kategorie in dieser Gruppe (für die Abhak-Feier, gleich wie die Kategorie-Zeile im Farbmodus) */
+  tint?: string
   /** In den Zeitgruppen steht die Kategorie einmal als Zwischenüberschrift, nicht an jedem To-do */
   hideCategory?: boolean
   /** Im Zeitplan: Höhe wächst mit der Dauer */
@@ -237,6 +244,9 @@ function TodoRow({
   const extra = timed ? Math.min(Math.max(Math.floor(durationMin(todo) / 60) - 1, 0), 3) : 0
   const points = usePointsSettings().enabled
   const level = todo.level
+  const { check, pendingColor } = useCheckTodo(cats)
+  const pending = pendingColor(todo.id)
+  const checked = todo.done || !!pending
   const overdue = group === 'überfällig'
   // In der Gruppe „Heute“ ist das Datum überflüssig (dort nur die Uhrzeit), sonst „Fr · 9:00–11:00“, „bis Sonntag“ bzw. „seit 3. Nov.“
   const time = timeLabel(todo)
@@ -263,17 +273,14 @@ function TodoRow({
       <button
         type="button"
         aria-label={todo.done ? 'Als offen markieren' : 'Erledigt'}
-        onClick={() => {
-          toggleTodo(todo)
-          if (points && level && !todo.done) toast(`+ ${pointsLabel(LEVEL_POINTS[level])}`)
-        }}
+        onClick={(e) => check(todo, e.currentTarget, tint)}
         className="grid min-h-14 w-14 shrink-0 place-items-center self-start"
       >
-        <CheckCircle checked={todo.done} />
+        <CheckCircle checked={checked} color={pending} />
       </button>
       {/* Hohe Blöcke: Inhalt oben, die ganze Fläche bleibt antippbar */}
       <button type="button" onClick={onEdit} className={`flex min-h-14 min-w-0 flex-1 gap-3 py-2 text-left ${extra ? 'items-start pt-2.5' : 'items-center'}`}>
-        <span className={`min-w-0 flex-1 text-[15px] ${todo.done ? 'text-muted line-through' : 'font-medium'}`}>
+        <span className={`min-w-0 flex-1 text-[15px] transition-colors ${checked ? 'text-muted line-through' : 'font-medium'}`}>
           {catEmoji && <SymbolIcon value={catEmoji} size={15} className="mr-1.5 -mt-0.5 inline-block text-brand" />}
           {todo.title}
         </span>

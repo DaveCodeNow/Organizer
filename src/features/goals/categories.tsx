@@ -85,7 +85,7 @@ export const CATEGORY_TINTS = [
  * Anlage-Reihenfolge (neue Kategorien verschieben die anderen nicht). Kollidieren zwei in derselben Gruppe,
  * bekommt die spätere die nächste freie Farbe – so tragen nie zwei Kategorien einer Gruppe dieselbe Farbe.
  */
-export function categoryTints(ids: string[], cats: CategoryInfo[]) {
+export function categoryTints(ids: string[], cats: ReadonlyArray<Pick<GoalCategory, 'id' | 'createdAt'>>) {
   const order = [...cats].sort((a, b) => a.createdAt - b.createdAt).map((c) => c.id)
   const n = CATEGORY_TINTS.length
   const wish = (id: string) => Math.max(0, order.indexOf(id)) % n

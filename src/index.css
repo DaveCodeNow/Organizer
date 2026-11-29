@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-@theme {
+/* static: alle Tokens landen als CSS-Variable im Build – die Abhak-Feier liest Kategorie-Farben per JS aus */
+@theme static {
   --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
   /* Fraunces nur für Überschriften und Titel */
   --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
@@ -34,6 +35,20 @@
   --color-cat-haushalt: #dceae2;
   --color-cat-drogerie: #f0dee6;
   --color-cat-sonstiges: #ece6dc;
+
+  /* Kräftigere Variante je Pastellton – für die Abhak-Feier (Haken, Ringe, Blättchen), nicht für Flächen */
+  --color-cat-obst-deep: #7d9658;
+  --color-cat-brot-deep: #c0954c;
+  --color-cat-kuehl-deep: #62869b;
+  --color-cat-fleisch-deep: #bb7461;
+  --color-cat-vorrat-deep: #a58b62;
+  --color-cat-gewuerze-deep: #9c9850;
+  --color-cat-tk-deep: #5b9393;
+  --color-cat-getraenke-deep: #8775a6;
+  --color-cat-snacks-deep: #c98552;
+  --color-cat-haushalt-deep: #5f8f75;
+  --color-cat-drogerie-deep: #b0738e;
+  --color-cat-sonstiges-deep: #97897a;
 
   --color-flame: #d9773a; /* nur für die Serien-Flamme bei Habits */
   --color-flame-soft: #f2c77a; /* Kern der Flamme */
@@ -83,6 +98,20 @@ h3 {
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* Karte der Abhak-Feier (components/Celebration.tsx) */
+@keyframes rise-in {
+  from { transform: translateY(130%); }
+  to { transform: translateY(0); }
+}
+@keyframes sink-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(130%); opacity: 0; }
+}
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes pop {

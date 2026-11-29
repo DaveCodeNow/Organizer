@@ -7,6 +7,7 @@ import { onNavigate } from './lib/nav'
 import { supabase } from './lib/supabase'
 import { useSync } from './lib/sync'
 import { Toaster } from './components/Toast'
+import { Celebrations } from './components/Celebration'
 import { Confirmer } from './components/Confirm'
 import Overview from './features/overview/Overview'
 import ShoppingList from './features/shopping/ShoppingList'
@@ -98,6 +99,7 @@ export default function App() {
         </div>
       </nav>
       <Toaster />
+      <Celebrations />
       <Confirmer />
     </div>
   )

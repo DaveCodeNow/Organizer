@@ -4,11 +4,10 @@ import { db, newId, type FixedCost, type Todo } from '../../lib/db'
 import { addDays, formatDate, fromISO, startOfWeek, toISO, today } from '../../lib/dates'
 import { navigate } from '../../lib/nav'
 import { CheckCircle, Sheet, inputClass } from '../../components/ui'
-import { toast } from '../../components/Toast'
-import { toggleTodo } from '../goals/repeat'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { timeLabel } from '../goals/horizons'
 import { createCategory, extractHashtag } from '../goals/categories'
-import { LEVEL_POINTS, pointsLabel, usePointsSettings } from '../goals/points'
+import { useCheckTodo } from '../goals/useCheckTodo'
 import { WEEKDAY_LABELS, dotsOf, eventTitle, monthGrid, useCalendar, type CalEvent } from './calendar'
 
 /** Wochenleiste der Übersicht (Mo–So, blätterbar); Antippen eines Tages öffnet das Tages-Sheet, der Titel den Monat. */
@@ -136,7 +135,8 @@ const Legend = ({ color, label }: { color: string; label: string }) => (
 
 function DaySheet({ day, events, onEditCost, onClose }: { day: string; events: CalEvent[]; onEditCost: (c: FixedCost) => void; onClose: () => void }) {
   const [text, setText] = useState('')
-  const points = usePointsSettings().enabled
+  const cats = useLiveQuery(() => db.goalCategories.toArray(), [], [])
+  const { check, pendingColor } = useCheckTodo(cats)
   const title = fromISO(day).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
 
   const add = async (e: FormEvent) => {
@@ -149,11 +149,6 @@ function DaySheet({ day, events, onEditCost, onClose }: { day: string; events: C
     setText('')
   }
 
-  const check = (todo: Todo) => {
-    void toggleTodo(todo)
-    if (points && todo.level && !todo.done) toast(`+ ${pointsLabel(LEVEL_POINTS[todo.level])}`)
-  }
-
   return (
     <Sheet open onClose={onClose} title={title}>
       <div className="space-y-4 pb-2">
@@ -164,9 +159,9 @@ function DaySheet({ day, events, onEditCost, onClose }: { day: string; events: C
             {events.map((e) => (
               <li key={`${e.kind}-${e.kind === 'todo' ? e.todo.id : e.kind === 'ziel' ? e.goal.id : e.cost.id}`} className="border-b border-line/70 last:border-0">
                 {e.kind === 'todo' ? (
-                  <button type="button" onClick={() => check(e.todo)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left">
-                    <CheckCircle checked={e.todo.done} />
-                    <span className={`min-w-0 flex-1 text-[15px] ${e.todo.done ? 'text-muted line-through' : 'font-medium'}`}>{e.todo.title}</span>
+                  <button type="button" onClick={(ev) => check(e.todo, ev.currentTarget)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left">
+                    <CheckCircle checked={e.todo.done || !!pendingColor(e.todo.id)} color={pendingColor(e.todo.id)} />
+                    <span className={`min-w-0 flex-1 text-[15px] ${e.todo.done || pendingColor(e.todo.id) ? 'text-muted line-through' : 'font-medium'}`}>{e.todo.title}</span>
                     {timeLabel(e.todo) && <span className="shrink-0 text-xs text-muted tabular-nums">{timeLabel(e.todo)}</span>}
                   </button>
                 ) : (

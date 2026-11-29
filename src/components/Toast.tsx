@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 
-type Listener = (msg: string) => void
+type Listener = (msg: string | null) => void
 const listeners = new Set<Listener>()
 
 /** Kurze Bestätigung am unteren Bildschirmrand, von überall aufrufbar. */
@@ -9,11 +9,16 @@ export function toast(msg: string) {
   listeners.forEach((l) => l(msg))
 }
 
+/** Offenen Toast sofort ausblenden (z. B. wenn an derselben Stelle eine Karte der Abhak-Feier erscheint). */
+export function clearToast() {
+  listeners.forEach((l) => l(null))
+}
+
 export function Toaster() {
   const [msg, setMsg] = useState<{ text: string; key: number } | null>(null)
 
   useEffect(() => {
-    const l: Listener = (text) => setMsg({ text, key: Date.now() })
+    const l: Listener = (text) => setMsg(text === null ? null : { text, key: Date.now() })
     listeners.add(l)
     return () => void listeners.delete(l)
   }, [])
