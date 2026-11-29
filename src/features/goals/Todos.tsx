@@ -10,6 +10,7 @@ import { CategoryPicker, categoryTints, createCategory, extractHashtag, findCate
 import { LEVEL_POINTS, levelInfo, nextLevel, pointsLabel, pointsOf, usePointsSettings, weekStats } from './points'
 import { LevelDots, LevelPicker, ReviewCard, WeekProgress } from './PointsUI'
 import { toast } from '../../components/Toast'
+import { TimePicker } from '../../components/TimePicker'
 import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
 
 
@@ -114,8 +115,19 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                   <span className={g.id === 'überfällig' ? 'text-warn' : ''}>{GROUP_LABELS[g.id]}</span>
                   <span className="font-normal">· {g.items.length}</span>
                 </SectionTitle>
+                {/* Zeitplan: To-dos mit Uhrzeit oben nach Tag und Uhrzeit, Kategorie als Symbol vor dem Titel */}
+                {g.items.some((t) => t.start) && (
+                  <ul className="mb-2 overflow-hidden rounded-3xl bg-surface">
+                    {g.items
+                      .filter((t) => t.start)
+                      .map((t) => (
+                        <TodoRow key={t.id} todo={t} group={g.id} onEdit={() => setEditing(t)} />
+                      ))}
+                  </ul>
+                )}
+                {g.items.some((t) => !t.start) && (
                 <ul className="overflow-hidden rounded-3xl bg-surface">
-                  {byCategory(g.items, cats).map((b, _, blocks) => {
+                  {byCategory(g.items.filter((t) => !t.start), cats).map((b, _, blocks) => {
                     // Farbmodus: nur die Kategorie-Zwischenzeile bekommt einen Pastellton, die To-dos bleiben farblos
                     const tint = colors && b.cat ? categoryTints(blocks.flatMap((x) => (x.cat ? [x.cat.id] : [])), cats).get(b.cat.id) : undefined
                     return [
@@ -132,6 +144,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                     ]
                   })}
                 </ul>
+                )}
               </section>
               {g.id === 'überfällig' && allDoneToday && <AllDoneLine>{allDoneText}</AllDoneLine>}
             </Fragment>
@@ -297,6 +310,16 @@ function byCategory(items: Todo[], cats: CategoryInfo[]) {
 
 type Draft = Partial<Todo> & { title: string }
 
+/** „HH:MM“ plus eine Stunde, höchstens bis 23 Uhr */
+const plusHour = (time: string) => `${String(Math.min(+time.slice(0, 2) + 1, 23)).padStart(2, '0')}${time.slice(2)}`
+
+/** Aktuelle Uhrzeit auf 5 Minuten aufgerundet, höchstens 23:55 */
+function nowRounded() {
+  const d = new Date()
+  const mins = Math.min(Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5, 23 * 60 + 55)
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+}
+
 function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [title, setTitle] = useState(todo.title)
   const [due, setDue] = useState(todo.due)
@@ -309,6 +332,17 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [start, setStart] = useState(todo.start ?? '')
   const [end, setEnd] = useState(todo.end ?? '')
   const endInvalid = !!start && !!end && end <= start
+  // Offene Uhr (Zifferblatt-Sheet) für Beginn oder Ende
+  const [clock, setClock] = useState<'start' | 'end' | null>(null)
+  // Vorschlag für den Beginn: direkt im Anschluss an das späteste To-do mit Uhrzeit am selben Tag (ohne Ende: eine Stunde nach dessen Beginn)
+  const nextFree = useLiveQuery(async () => {
+    if (!due) return undefined
+    const sameDay = (await db.todos.toArray()).filter((t) => t.due === due && t.start && !t.archived && t.id !== todo.id)
+    const ends = sameDay.map((t) => t.end ?? plusHour(t.start!))
+    // Heute nie in die Vergangenheit: frühestens jetzt, aufgerundet auf 5 Minuten
+    if (due === today()) ends.push(nowRounded())
+    return ends.sort().at(-1)
+  }, [due, todo.id])
   const points = usePointsSettings().enabled
 
   // Wiederholung braucht einen Tag – ohne Datum wird heute vorgeschlagen.
@@ -344,6 +378,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   }
 
   return (
+    <>
     <Sheet open onClose={onClose} title={todo.id ? 'To-do bearbeiten' : 'Neues To-do'}>
       <form onSubmit={save} className="space-y-5 pt-1 pb-2">
         <Field label="Was ist zu tun?">
@@ -381,14 +416,18 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
               Uhrzeit <span className="font-normal text-muted">optional</span>
             </span>
             <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="block px-1 text-xs text-muted">Von</span>
-                <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className={inputClass} />
-              </label>
-              <label className="space-y-1">
+                <button type="button" onClick={() => setClock('start')} className={`${inputClass} text-left ${start ? '' : 'text-muted'}`}>
+                  {start || '–:–'}
+                </button>
+              </div>
+              <div className="space-y-1">
                 <span className="block px-1 text-xs text-muted">Bis</span>
-                <input type="time" value={end} disabled={!start} onChange={(e) => setEnd(e.target.value)} className={`${inputClass} disabled:opacity-40`} />
-              </label>
+                <button type="button" disabled={!start} onClick={() => setClock('end')} className={`${inputClass} text-left disabled:opacity-40 ${end ? '' : 'text-muted'}`}>
+                  {end || '–:–'}
+                </button>
+              </div>
             </div>
             {endInvalid ? (
               <p className="text-xs text-warn">Das Ende liegt vor dem Beginn – es wird nicht gespeichert.</p>
@@ -459,5 +498,15 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
         )}
       </form>
     </Sheet>
+    {clock && (
+      <TimePicker
+        title={clock === 'start' ? 'Beginn' : 'Ende'}
+        // Ende startet eine Stunde nach dem Beginn
+        value={clock === 'start' ? start || nextFree || '' : end || (start && plusHour(start))}
+        onChange={clock === 'start' ? setStart : setEnd}
+        onClose={() => setClock(null)}
+      />
+    )}
+    </>
   )
 }
