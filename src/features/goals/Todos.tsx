@@ -256,7 +256,7 @@ function TodoRow({
       ? undefined
       : overdue
         ? `seit ${formatDate(todo.due)}`
-        : group === 'heute'
+        : group === 'heute' || group === 'morgen'
           ? time
           : isFixed(todo)
             ? [dayLabel(todo.due), time].filter(Boolean).join(' · ')

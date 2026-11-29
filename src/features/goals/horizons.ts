@@ -29,12 +29,13 @@ export const horizonOf = (due: string | undefined, fixed?: boolean) =>
   HORIZONS.find((h) => h.due() === due && (fixed === undefined || !!h.fixed === fixed))?.id
 
 /** Gruppen für die To-do-Liste, in Anzeigereihenfolge. */
-export const GROUPS = ['überfällig', 'heute', 'woche', 'naechste', 'monat', 'jahr', 'später', 'ohne'] as const
+export const GROUPS = ['überfällig', 'heute', 'morgen', 'woche', 'naechste', 'monat', 'jahr', 'später', 'ohne'] as const
 export type GroupId = (typeof GROUPS)[number]
 
 export const GROUP_LABELS: Record<GroupId, string> = {
   überfällig: 'Überfällig',
   heute: 'Heute',
+  morgen: 'Morgen',
   woche: 'Diese Woche',
   naechste: 'Nächste Woche',
   monat: 'Diesen Monat',
@@ -48,6 +49,8 @@ export function groupOf(due: string | undefined): GroupId {
   const t = today()
   if (due < t) return 'überfällig'
   if (due === t) return 'heute'
+  // Morgen vor „Diese Woche“ – samstags landen so auch Zeiträume bis Sonntag hier
+  if (due === addDays(t, 1)) return 'morgen'
   if (due <= endOfWeek()) return 'woche'
   if (due <= endOfNextWeek()) return 'naechste'
   if (due <= endOfMonth()) return 'monat'
