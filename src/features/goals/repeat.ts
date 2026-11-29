@@ -36,12 +36,16 @@ function addMonths(iso: string, months: number, day: number) {
 
 /** Nächster Termin nach `due`, der in der Zukunft liegt (verpasste Termine werden übersprungen). */
 export function nextDue(due: string, repeat: Repeat, day = fromISO(due).getDate()) {
-  const months = REPEATS.find((r) => r.id === repeat)!.months
-  const step = (iso: string) => (months ? addMonths(iso, months, day) : addDays(iso, 7))
-  let next = step(due)
+  let next = stepDue(due, repeat, day)
   const t = today()
-  while (next <= t) next = step(next)
+  while (next <= t) next = stepDue(next, repeat, day)
   return next
+}
+
+/** Genau ein Schritt im Rhythmus (ohne Überspringen) – auch für die vorausberechneten Termine im Kalender. */
+export function stepDue(iso: string, repeat: Repeat, day = fromISO(iso).getDate()) {
+  const months = REPEATS.find((r) => r.id === repeat)!.months
+  return months ? addMonths(iso, months, day) : addDays(iso, 7)
 }
 
 /** „Jeden Montag“, „Jeden Monat am 3.“, „Alle 3 Monate am 3.“, „Jedes Jahr am 3. Dezember“ */
