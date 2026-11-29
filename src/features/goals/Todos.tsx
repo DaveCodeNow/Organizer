@@ -89,7 +89,10 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
           {/* Steht an der Stelle von „Heute“: nach den Überfälligen, vor den späteren Gruppen */}
           {groups.length > 0 && allDoneToday && !groups.some((g) => g.id === 'überfällig') && <AllDoneLine>{allDoneText}</AllDoneLine>}
 
-          {groups.map((g) => (
+          {groups.map((g) => {
+            // Farbmodus: eine Farbe je Kategorie für die ganze Gruppe – im Zeitplan und bei den Kategorie-Zeilen gleich
+            const tints = colors ? categoryTints(byCategory(g.items, cats).flatMap((b) => (b.cat ? [b.cat.id] : [])), cats) : undefined
+            return (
             <Fragment key={g.id}>
               <section>
                 <SectionTitle
@@ -115,31 +118,32 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                   <span className={g.id === 'überfällig' ? 'text-warn' : ''}>{GROUP_LABELS[g.id]}</span>
                   <span className="font-normal">· {g.items.length}</span>
                 </SectionTitle>
-                {/* Zeitplan: To-dos mit Uhrzeit oben nach Tag und Uhrzeit, Kategorie als Symbol vor dem Titel */}
+                {/* Zeitplan: To-dos mit Uhrzeit oben nach Tag und Uhrzeit; Kategorie-Zeile wie unten, aufeinanderfolgende derselben Kategorie teilen sich eine */}
                 {g.items.some((t) => t.start) && (
                   <ul className="mb-2 overflow-hidden rounded-3xl bg-surface">
                     {g.items
                       .filter((t) => t.start)
-                      .map((t) => (
-                        <TodoRow key={t.id} todo={t} group={g.id} onEdit={() => setEditing(t)} />
-                      ))}
+                      .map((t, i, timed) => {
+                        const cat = findCategory(cats, t.category)
+                        const prev = i > 0 ? findCategory(cats, timed[i - 1].category) : undefined
+                        // Neue Zeile, wenn die Kategorie wechselt; ohne Kategorie nach einer mit Kategorie: „Ohne Kategorie“, damit es nicht dazugehörig wirkt
+                        const showCat = cat ? prev?.id !== cat.id : !!prev
+                        return (
+                          <Fragment key={t.id}>
+                            {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} />}
+                            <TodoRow todo={t} group={g.id} timed hideCategory onEdit={() => setEditing(t)} />
+                          </Fragment>
+                        )
+                      })}
                   </ul>
                 )}
                 {g.items.some((t) => !t.start) && (
                 <ul className="overflow-hidden rounded-3xl bg-surface">
-                  {byCategory(g.items.filter((t) => !t.start), cats).map((b, _, blocks) => {
+                  {byCategory(g.items.filter((t) => !t.start), cats).map((b) => {
                     // Farbmodus: nur die Kategorie-Zwischenzeile bekommt einen Pastellton, die To-dos bleiben farblos
-                    const tint = colors && b.cat ? categoryTints(blocks.flatMap((x) => (x.cat ? [x.cat.id] : [])), cats).get(b.cat.id) : undefined
+                    const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
-                      b.cat && (
-                        <li
-                          key={`cat-${b.cat.id}`}
-                          className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'}`}
-                        >
-                          <SymbolIcon value={b.cat.emoji} size={14} className="shrink-0 text-brand" />
-                          <span className="truncate">{b.cat.name}</span>
-                        </li>
-                      ),
+                      b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} />,
                       ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory onEdit={() => setEditing(t)} />),
                     ]
                   })}
@@ -148,7 +152,8 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
               </section>
               {g.id === 'überfällig' && allDoneToday && <AllDoneLine>{allDoneText}</AllDoneLine>}
             </Fragment>
-          ))}
+            )
+          })}
 
           {planned.length > 0 && (
             <section>
@@ -213,6 +218,7 @@ function TodoRow({
   group,
   planned,
   hideCategory,
+  timed,
   onEdit,
 }: {
   todo: Todo
@@ -220,11 +226,15 @@ function TodoRow({
   planned?: boolean
   /** In den Zeitgruppen steht die Kategorie einmal als Zwischenüberschrift, nicht an jedem To-do */
   hideCategory?: boolean
+  /** Im Zeitplan: Höhe wächst mit der Dauer */
+  timed?: boolean
   onEdit: () => void
 }) {
   const cats = useCategories()
   // Sonst (Geplant, Erledigt) nur das Symbol der Kategorie, dezent vor dem Titel – keine Plakette.
   const catEmoji = hideCategory ? undefined : findCategory(cats, todo.category)?.emoji
+  // Zeitplan: bis unter 2 Std. Standardhöhe, jede weitere volle Stunde eine halbe Zeile mehr, höchstens ab 4 Std.
+  const extra = timed ? Math.min(Math.max(Math.floor(durationMin(todo) / 60) - 1, 0), 3) : 0
   const points = usePointsSettings().enabled
   const level = todo.level
   const overdue = group === 'überfällig'
@@ -246,7 +256,10 @@ function TodoRow({
   const title = planned ? `Erscheint ab ${formatDate(visibleFrom(todo))}` : undefined
 
   return (
-    <li className="flex items-center border-b border-line/70 pr-4 last:border-0">
+    <li
+      className={`flex border-b border-line/70 pr-4 last:border-0 ${extra ? 'items-stretch' : 'items-center'}`}
+      style={extra ? { minHeight: 56 + extra * 28 } : undefined}
+    >
       <button
         type="button"
         aria-label={todo.done ? 'Als offen markieren' : 'Erledigt'}
@@ -254,11 +267,12 @@ function TodoRow({
           toggleTodo(todo)
           if (points && level && !todo.done) toast(`+ ${pointsLabel(LEVEL_POINTS[level])}`)
         }}
-        className="grid min-h-14 w-14 shrink-0 place-items-center"
+        className="grid min-h-14 w-14 shrink-0 place-items-center self-start"
       >
         <CheckCircle checked={todo.done} />
       </button>
-      <button type="button" onClick={onEdit} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left">
+      {/* Hohe Blöcke: Inhalt oben, die ganze Fläche bleibt antippbar */}
+      <button type="button" onClick={onEdit} className={`flex min-h-14 min-w-0 flex-1 gap-3 py-2 text-left ${extra ? 'items-start pt-2.5' : 'items-center'}`}>
         <span className={`min-w-0 flex-1 text-[15px] ${todo.done ? 'text-muted line-through' : 'font-medium'}`}>
           {catEmoji && <SymbolIcon value={catEmoji} size={15} className="mr-1.5 -mt-0.5 inline-block text-brand" />}
           {todo.title}
@@ -275,13 +289,30 @@ function TodoRow({
           aria-label={`Stufe ${levelInfo(level).label} (${pointsLabel(LEVEL_POINTS[level])}) – antippen zum Ändern`}
           title={`${levelInfo(level).label} · ${pointsLabel(LEVEL_POINTS[level])}`}
           onClick={() => db.todos.update(todo.id, { level: nextLevel(level) })}
-          className="-mr-2 ml-1 grid size-10 shrink-0 place-items-center rounded-full transition active:scale-90"
+          className={`-mr-2 ml-1 grid size-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${extra ? 'mt-2' : ''}`}
         >
           <LevelDots level={level} />
         </button>
       )}
     </li>
   )
+}
+
+/** Kategorie-Zwischenzeile in den Zeitgruppen; im Farbmodus mit Pastellton. Ohne Kategorie: schlichte Zeile „Ohne Kategorie“. */
+function CategoryLine({ cat, tint }: { cat?: CategoryInfo; tint?: string }) {
+  return (
+    <li className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'}`}>
+      {cat && <SymbolIcon value={cat.emoji} size={14} className="shrink-0 text-brand" />}
+      <span className="truncate">{cat ? cat.name : 'Ohne Kategorie'}</span>
+    </li>
+  )
+}
+
+/** Dauer in Minuten aus „HH:MM“-Beginn und -Ende (ohne Ende: 0) */
+function durationMin({ start, end }: Pick<Todo, 'start' | 'end'>) {
+  if (!start || !end) return 0
+  const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5)
+  return min(end) - min(start)
 }
 
 /** Kleiner Abschluss-Text, wenn alle To-dos für heute abgehakt sind */
