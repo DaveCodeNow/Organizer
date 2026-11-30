@@ -228,7 +228,7 @@ function Brand() {
 }
 
 /**
- * Laufende Habit-Serien als eine dezente Zeile: Flamme, Länge, Name. Gefüllte Flamme = heute bzw. diese Woche schon geschafft,
+ * Laufende Habit-Serien dezent untereinander: Flamme, Name, Länge. Gefüllte Flamme = heute bzw. diese Woche schon geschafft,
  * nur umrandet = die Serie läuft noch, ist heute aber offen. Antippen öffnet die Habits.
  */
 function HabitFlames() {
@@ -248,14 +248,16 @@ function HabitFlames() {
 
   return (
     <button type="button" onClick={open} className="flex min-h-10 w-full items-center gap-2.5 py-1 text-left text-sm text-muted">
-      <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         {items.map(({ h, s }) => {
           const unit = s.unit === 'day' ? (s.count === 1 ? 'Tag' : 'Tage') : s.count === 1 ? 'Woche' : 'Wochen'
           return (
             <span key={h.id} className="inline-flex min-w-0 items-center gap-1" title={`${h.title}: ${s.count} ${unit} in Folge${s.safe ? '' : ' – heute noch offen'}`}>
               <Flame size={15} className="shrink-0 text-flame" fill={s.safe ? 'var(--color-flame-soft)' : 'none'} aria-hidden />
-              <span className="font-semibold text-ink">{s.unit === 'day' ? s.count : `${s.count} Wo.`}</span>
               <span className="truncate">{h.title}</span>
+              <span className="shrink-0">
+                · <span className="font-semibold text-ink">{s.count}</span> {unit}
+              </span>
             </span>
           )
         })}

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
-import { formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
+import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
 import { Button, CheckCircle, Chips, EmptyState, Field, SectionTitle, Sheet, inputClass } from '../../components/ui'
 import { GROUPS, GROUP_LABELS, HORIZONS, byTime, dayLabel, groupOf, horizonOf, isFixed, isNow, timeLabel, type GroupId } from './horizons'
 import { CategoryPicker, categoryTints, createCategory, extractHashtag, findCategory, useCategories, type CategoryInfo } from './categories'
@@ -14,6 +14,7 @@ import { TimePicker } from '../../components/TimePicker'
 import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
 import { useCheckTodo } from './useCheckTodo'
 import { MoveBlock } from './MoveBlock'
+import { GapHint, GapsSheet } from './Gaps'
 
 
 export function Todos({ onReport, colors }: { onReport: (week: string) => void; colors?: boolean }) {
@@ -29,6 +30,8 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
   const [showPlanned, setShowPlanned] = useState(false)
   // Kategorie-Block, der gerade auf einen anderen Tag gelegt wird
   const [moving, setMoving] = useState<{ cat: CategoryInfo; items: Todo[] } | null>(null)
+  // Tag, dessen Lücken gerade im Sheet stehen
+  const [gapsDay, setGapsDay] = useState<string | null>(null)
 
   const { groups, done, planned } = useMemo(() => {
     // Wiederkehrende To-dos mit fernem Termin erst kurz vorher zeigen (z. B. jährliche 4 Wochen vorher)
@@ -168,6 +171,13 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                   })}
                 </ul>
                 )}
+                {/* Dezent unter der Gruppe: freie Zeit am Tag – Heute/Morgen immer, sonst der erste Tag mit Uhrzeit */}
+                {(() => {
+                  const day = g.id === 'heute' ? today() : g.id === 'morgen' ? addDays(today(), 1) : g.id !== 'überfällig' ? g.items.find((t) => t.start)?.due : undefined
+                  if (!day) return null
+                  const prefix = g.id === 'heute' || g.id === 'morgen' ? undefined : dayLabel(day).replace(/^am /, '')
+                  return <GapHint todos={todos} day={day} prefix={prefix} onOpen={() => setGapsDay(day)} />
+                })()}
               </section>
               {g.id === 'überfällig' && allDoneToday && <AllDoneLine>{allDoneText}</AllDoneLine>}
             </Fragment>
@@ -227,6 +237,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
         </div>
       )}
 
+      {gapsDay && <GapsSheet day={gapsDay} onNew={setEditing} onClose={() => setGapsDay(null)} />}
       {editing && <TodoEditor todo={editing} onClose={() => setEditing(null)} />}
       {moving && <MoveBlock cat={moving.cat} items={moving.items} onClose={() => setMoving(null)} />}
     </>
