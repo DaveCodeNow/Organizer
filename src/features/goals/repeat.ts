@@ -81,7 +81,8 @@ export async function toggleTodo(t: Todo) {
   const next: Todo = {
     id: newId(),
     title: t.title,
-    due: nextDue(t.due, t.repeat, t.repeatDay),
+    // Verschobene Termine bringen den Rhythmus nicht durcheinander: weiter ab dem ursprünglichen Tag
+    due: nextDue(t.movedFrom ?? t.due, t.repeat, t.repeatDay),
     done: false,
     category: t.category,
     level: t.level,

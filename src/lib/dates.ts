@@ -24,8 +24,8 @@ export function startOfWeek(iso = today()) {
   return toISO(d)
 }
 
-/** Die sieben Tage (Mo–So) der aktuellen Woche. */
-export const weekDays = () => Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(), i))
+/** Die sieben Tage (Mo–So) der Woche ab `start` (Montag), standardmäßig der aktuellen. */
+export const weekDays = (start = startOfWeek()) => Array.from({ length: 7 }, (_, i) => addDays(start, i))
 
 /** Sonntag der aktuellen Woche (Woche = Mo–So). */
 export function endOfWeek(d = new Date()) {

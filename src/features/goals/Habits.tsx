@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Flame, Pencil, Plus, Repeat } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Repeat } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Habit, type HabitFrequency, newId } from '../../lib/db'
-import { addDays, startOfWeek, today, weekDays } from '../../lib/dates'
+import { addDays, formatDate, startOfWeek, today, weekDays } from '../../lib/dates'
 import { Button, Chips, EmptyState, Field, IconButton, SectionTitle, Segmented, Sheet, inputClass } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
 import { CategoryPicker, categoryLabel, findCategory, useCategories } from './categories'
@@ -53,13 +53,16 @@ export function Habits({ category }: { category: string | null }) {
   const all = useLiveQuery(() => db.habits.toArray(), [])
   const cats = useCategories()
   const [editing, setEditing] = useState<Draft | null>(null)
+  // Angezeigte Woche (Montag) – zurückblättern, um z. B. nach Mitternacht noch den Sonntag abzuhaken
+  const [week, setWeek] = useState(() => startOfWeek())
 
   if (!all) return null
 
   const current = findCategory(cats, category ?? undefined)
   const habits = all.filter((h) => !category || h.category === category).sort((a, b) => a.createdAt - b.createdAt)
   const groups = FREQUENCIES.map((f) => ({ ...f, items: habits.filter((h) => h.frequency === f.id) })).filter((g) => g.items.length > 0)
-  const days = weekDays()
+  const currentWeek = startOfWeek()
+  const days = weekDays(week < currentWeek ? week : currentWeek)
 
   return (
     <>
@@ -79,6 +82,8 @@ export function Habits({ category }: { category: string | null }) {
             />
           ))}
 
+        {habits.length > 0 && <WeekNav week={days[0]} current={currentWeek} onChange={setWeek} />}
+
         {groups.map((g) => (
           <section key={g.id}>
             <SectionTitle>
@@ -90,6 +95,7 @@ export function Habits({ category }: { category: string | null }) {
                   key={h.id}
                   habit={h}
                   days={days}
+                  thisWeek={days[0] === currentWeek}
                   showCategory={!current}
                   onEdit={() => setEditing({ id: h.id, title: h.title, frequency: h.frequency, perWeek: h.perWeek ?? 1, category: h.category })}
                 />
@@ -104,7 +110,35 @@ export function Habits({ category }: { category: string | null }) {
   )
 }
 
-function HabitCard({ habit, days, showCategory, onEdit }: { habit: Habit; days: string[]; showCategory: boolean; onEdit: () => void }) {
+/** Wochenleiste blättern: „Diese Woche“, „Letzte Woche“ oder „17.–23. Nov.“; in die Zukunft geht es nicht */
+function WeekNav({ week, current, onChange }: { week: string; current: string; onChange: (week: string) => void }) {
+  const end = addDays(week, 6)
+  // Im selben Monat nur einmal den Monat: „17.–23. Nov.“, sonst „24. Nov.–1. Dez.“
+  const from = week.slice(0, 7) === end.slice(0, 7) ? `${+week.slice(8)}.` : formatDate(week)
+  const label = week === current ? 'Diese Woche' : week === addDays(current, -7) ? 'Letzte Woche' : `${from}–${formatDate(end)}`
+  return (
+    <div className="-mx-2 -mt-2 flex items-center justify-between">
+      <button type="button" aria-label="Vorige Woche" onClick={() => onChange(addDays(week, -7))} className="grid size-10 place-items-center rounded-full text-muted transition active:scale-90">
+        <ChevronLeft size={20} />
+      </button>
+      {/* Antippen springt zurück in die aktuelle Woche */}
+      <button type="button" onClick={() => onChange(current)} disabled={week === current} className="h-10 px-3 text-sm font-semibold text-ink disabled:opacity-100">
+        {label}
+      </button>
+      <button
+        type="button"
+        aria-label="Nächste Woche"
+        onClick={() => onChange(addDays(week, 7))}
+        disabled={week >= current}
+        className="grid size-10 place-items-center rounded-full text-muted transition active:scale-90 disabled:opacity-30"
+      >
+        <ChevronRight size={20} />
+      </button>
+    </div>
+  )
+}
+
+function HabitCard({ habit, days, thisWeek, showCategory, onEdit }: { habit: Habit; days: string[]; thisWeek: boolean; showCategory: boolean; onEdit: () => void }) {
   const cats = useCategories()
   const emoji = showCategory ? findCategory(cats, habit.category)?.emoji : undefined
   const log = new Set(habit.log)
@@ -122,7 +156,8 @@ function HabitCard({ habit, days, showCategory, onEdit }: { habit: Habit; days: 
     const count = days.filter((d) => log.has(d)).length
     const streak = weeklyStreak(habit.log, target)
     streakText = streak ? `${streak} ${streak === 1 ? 'Woche' : 'Wochen'} in Folge` : undefined
-    rest = [count >= target ? `${count} von ${target} diese Woche geschafft` : `${count} von ${target} diese Woche`]
+    const when = thisWeek ? 'diese Woche' : 'in der Woche'
+    rest = [count >= target ? `${count} von ${target} ${when} geschafft` : `${count} von ${target} ${when}`]
   }
   const status = (
     <>

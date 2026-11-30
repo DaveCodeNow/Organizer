@@ -100,6 +100,8 @@ export interface Todo {
   repeat?: Repeat
   /** Tag im Monat, an dem sich das To-do wiederholt (damit der 31. nach einem kurzen Monat nicht zum 30. wird) */
   repeatDay?: number
+  /** Ursprünglicher Termin eines einzeln verschobenen wiederkehrenden To-dos – der Rhythmus läuft von dort weiter (Block verschieben) */
+  movedFrom?: string
   /** Beim Abhaken angelegtes Folge-To-do – wird beim Wieder-Öffnen entfernt */
   nextId?: string
   /** Veraltet (bis DB v4), in v5 zu `category` migriert */

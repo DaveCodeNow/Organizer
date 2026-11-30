@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw } from 'lucide-react'
+import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
@@ -13,6 +13,7 @@ import { toast } from '../../components/Toast'
 import { TimePicker } from '../../components/TimePicker'
 import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
 import { useCheckTodo } from './useCheckTodo'
+import { MoveBlock } from './MoveBlock'
 
 
 export function Todos({ onReport, colors }: { onReport: (week: string) => void; colors?: boolean }) {
@@ -26,6 +27,8 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
   const [editing, setEditing] = useState<Draft | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [showPlanned, setShowPlanned] = useState(false)
+  // Kategorie-Block, der gerade auf einen anderen Tag gelegt wird
+  const [moving, setMoving] = useState<{ cat: CategoryInfo; items: Todo[] } | null>(null)
 
   const { groups, done, planned } = useMemo(() => {
     // Wiederkehrende To-dos mit fernem Termin erst kurz vorher zeigen (z. B. jährliche 4 Wochen vorher)
@@ -62,14 +65,23 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
 
   return (
     <>
-      <div className="px-5 pt-2">
-        <Button variant="secondary" className="w-full" onClick={() => setEditing({ title: '', due: today(), fixed: true })}>
-          <Plus size={18} /> Neues To-do
-        </Button>
+      {/* Neues To-do: schwebender Knopf über der Tab-Leiste, damit man beim Planen weiter unten nicht hochscrollen muss */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+5.5rem)] z-30">
+        <div className="mx-auto flex max-w-lg justify-end px-5">
+          <button
+            type="button"
+            aria-label="Neues To-do"
+            title="Neues To-do"
+            onClick={() => setEditing({ title: '', due: today(), fixed: true })}
+            className="pointer-events-auto grid size-14 place-items-center rounded-full bg-brand text-surface ring-4 ring-bg transition hover:brightness-105 active:scale-95"
+          >
+            <Plus size={26} strokeWidth={2.2} />
+          </button>
+        </div>
       </div>
 
       {points.enabled && week && (
-        <div className="mt-2 space-y-1 px-5">
+        <div className="space-y-1 px-5 pt-1">
           <ReviewCard onOpen={onReport} />
           <WeekProgress points={week.total} goal={points.weeklyGoal} label="diese Woche" onClick={() => onReport(week.start)} />
         </div>
@@ -78,7 +90,8 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
       {todos.length === 0 ? (
         <EmptyState icon={CircleCheck} title="Nichts zu tun?" text="Lege ein To-do an und wähle, bis wann es erledigt sein soll." />
       ) : (
-        <div className="mt-4 space-y-5 px-5">
+        // Unten Platz lassen, damit der schwebende Knopf das letzte To-do nicht verdeckt
+        <div className="mt-4 space-y-5 px-5 pb-20">
           {groups.length === 0 && (
             <div className="rounded-3xl bg-brand-soft px-5 py-6 text-center">
               <CircleCheck size={28} strokeWidth={1.75} className="mx-auto text-brand" />
@@ -96,6 +109,8 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
             const groupTints = categoryTints(byCategory(g.items, cats).flatMap((b) => (b.cat ? [b.cat.id] : [])), cats)
             const tints = colors ? groupTints : undefined
             const tintOf = (t: Todo) => (t.category ? groupTints.get(t.category) : undefined)
+            // Ganzen Kategorie-Block (mit und ohne Uhrzeit) auf einen anderen Tag legen
+            const move = (cat: CategoryInfo) => () => setMoving({ cat, items: g.items.filter((t) => t.category === cat.id) })
             return (
             <Fragment key={g.id}>
               <section>
@@ -134,7 +149,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                         const showCat = cat ? prev?.id !== cat.id : !!prev
                         return (
                           <Fragment key={t.id}>
-                            {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} />}
+                            {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} onMove={cat && move(cat)} />}
                             <TodoRow todo={t} group={g.id} timed hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />
                           </Fragment>
                         )
@@ -147,7 +162,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                     // Farbmodus: nur die Kategorie-Zwischenzeile bekommt einen Pastellton, die To-dos bleiben farblos
                     const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
-                      b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} />,
+                      b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} onMove={move(b.cat)} />,
                       ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />),
                     ]
                   })}
@@ -213,6 +228,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
       )}
 
       {editing && <TodoEditor todo={editing} onClose={() => setEditing(null)} />}
+      {moving && <MoveBlock cat={moving.cat} items={moving.items} onClose={() => setMoving(null)} />}
     </>
   )
 }
@@ -306,11 +322,17 @@ function TodoRow({
 }
 
 /** Kategorie-Zwischenzeile in den Zeitgruppen; im Farbmodus mit Pastellton. Ohne Kategorie: schlichte Zeile „Ohne Kategorie“. */
-function CategoryLine({ cat, tint }: { cat?: CategoryInfo; tint?: string }) {
+function CategoryLine({ cat, tint, onMove }: { cat?: CategoryInfo; tint?: string; onMove?: () => void }) {
   return (
-    <li className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'}`}>
+    <li className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'} ${onMove ? 'pr-1' : ''}`}>
       {cat && <SymbolIcon value={cat.emoji} size={14} className="shrink-0 text-brand" />}
-      <span className="truncate">{cat ? cat.name : 'Ohne Kategorie'}</span>
+      <span className="min-w-0 flex-1 truncate">{cat ? cat.name : 'Ohne Kategorie'}</span>
+      {/* Dezent rechts: ganzen Block verschieben; negativer Rand hält die Zeile flach, die Tippfläche bleibt 40px */}
+      {onMove && (
+        <button type="button" onClick={onMove} aria-label={`${cat?.name} auf einen anderen Tag verschieben`} title="Block verschieben" className="-my-3 grid size-10 shrink-0 place-items-center rounded-full text-muted transition active:scale-90">
+          <CalendarArrowRight size={16} />
+        </button>
+      )}
     </li>
   )
 }
@@ -404,7 +426,9 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const repeatDay = rep && due ? (due === todo.due && todo.repeatDay ? todo.repeatDay : fromISO(due).getDate()) : undefined
     const timed = !!due && (fixed || !!rep) && !!start
     const times = { start: timed ? start : undefined, end: timed && end && !endInvalid ? end : undefined }
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, level: points ? level : todo.level, repeat: rep, repeatDay }
+    // Datum im Editor geändert = die Serie bewusst verlegt, der ursprüngliche Termin aus „Block verschieben“ gilt nicht mehr
+    const moved = due === todo.due ? {} : { movedFrom: undefined }
+    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, level: points ? level : todo.level, repeat: rep, repeatDay, ...moved }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
