@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AlertCircle, ChevronDown, ChevronRight, CircleCheck, Plus, ShoppingBasket, Target, type LucideIcon } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, CircleCheck, Flame, Plus, ShoppingBasket, Target, type LucideIcon } from 'lucide-react'
 import { db, type CostKind, type FixedCost } from '../../lib/db'
 import { startOfWeek, today } from '../../lib/dates'
 import { navigate } from '../../lib/nav'
@@ -11,6 +11,7 @@ import { WeekCalendar } from './WeekCalendar'
 import { AccountButton } from '../account/AccountButton'
 import { usePointsSettings, weekStats } from '../goals/points'
 import { WeekProgress } from '../goals/PointsUI'
+import { habitStreak } from '../goals/Habits'
 
 /** Haushaltsübersicht: Fixkosten, Verträge und das Wichtigste aus den anderen Modulen. */
 export default function Overview() {
@@ -69,7 +70,11 @@ export default function Overview() {
           <Tile icon={CircleCheck} value={dueTodos} label="To-dos fällig" warn={dueTodos > 0} onClick={() => navigate('goals')} />
           <Tile icon={Target} value={goals.length} label={goals.length ? `Ziele · ${goalProgress} %` : 'Ziele aktiv'} onClick={() => navigate('goals')} />
         </section>
-        {weekPoints !== undefined && <WeekProgress points={weekPoints} goal={points.weeklyGoal} label="diese Woche" onClick={() => navigate('goals')} />}
+        {/* Dezente Zeilen unter den Kacheln: Wochenpunkte und laufende Habit-Serien */}
+        <div className="-mt-2 empty:hidden">
+          {weekPoints !== undefined && <WeekProgress points={weekPoints} goal={points.weeklyGoal} label="diese Woche" onClick={() => navigate('goals')} />}
+          <HabitFlames />
+        </div>
 
         <WeekCalendar onEditCost={(c) => edit(c.kind, c)} />
 
@@ -219,6 +224,44 @@ function Brand() {
       <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="-ml-1 size-7" />
       HomeMind
     </span>
+  )
+}
+
+/**
+ * Laufende Habit-Serien als eine dezente Zeile: Flamme, Länge, Name. Gefüllte Flamme = heute bzw. diese Woche schon geschafft,
+ * nur umrandet = die Serie läuft noch, ist heute aber offen. Antippen öffnet die Habits.
+ */
+function HabitFlames() {
+  const habits = useLiveQuery(() => db.habits.toArray(), [])
+  const items = (habits ?? [])
+    .map((h) => ({ h, s: habitStreak(h) }))
+    .filter((x) => x.s.count > 0)
+    .sort((a, b) => b.s.count - a.s.count || a.h.createdAt - b.h.createdAt)
+  if (items.length === 0) return null
+
+  const open = () => {
+    try {
+      localStorage.setItem('goalsView', 'habits')
+    } catch {}
+    navigate('goals')
+  }
+
+  return (
+    <button type="button" onClick={open} className="flex min-h-10 w-full items-center gap-2.5 py-1 text-left text-sm text-muted">
+      <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+        {items.map(({ h, s }) => {
+          const unit = s.unit === 'day' ? (s.count === 1 ? 'Tag' : 'Tage') : s.count === 1 ? 'Woche' : 'Wochen'
+          return (
+            <span key={h.id} className="inline-flex min-w-0 items-center gap-1" title={`${h.title}: ${s.count} ${unit} in Folge${s.safe ? '' : ' – heute noch offen'}`}>
+              <Flame size={15} className="shrink-0 text-flame" fill={s.safe ? 'var(--color-flame-soft)' : 'none'} aria-hidden />
+              <span className="font-semibold text-ink">{s.unit === 'day' ? s.count : `${s.count} Wo.`}</span>
+              <span className="truncate">{h.title}</span>
+            </span>
+          )
+        })}
+      </span>
+      <ChevronRight size={16} className="shrink-0" aria-hidden />
+    </button>
   )
 }
 

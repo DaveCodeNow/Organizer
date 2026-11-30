@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartNoAxesColumn, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
 import { db } from '../../lib/db'
 import { startOfWeek, today } from '../../lib/dates'
 import { IconButton, MenuItem, PageHeader, Segmented, Sheet, Switch } from '../../components/ui'
@@ -13,6 +13,7 @@ import { ReportSheet } from './PointsUI'
 import { LEVELS, LEVEL_POINTS, updatePointsSettings, usePointsSettings } from './points'
 import { GoalInput } from './GoalInput'
 import { isPlanned } from './repeat'
+import { TodoTemplatesSheet } from './TodoTemplates'
 
 const VIEWS = [
   { id: 'todos', label: 'To-dos' },
@@ -43,6 +44,7 @@ export default function GoalsTodos() {
   })
   const [managing, setManaging] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [report, setReport] = useState<string | null>(null)
   // Farbmodus (Kategorien farbig hinterlegt) – nur pro Gerät gemerkt
   const [colors, setColors] = useState(() => read('todos:colors') === '1')
@@ -73,6 +75,11 @@ export default function GoalsTodos() {
         subtitle={subtitle}
         action={
           <div className="flex gap-2">
+            {view === 'todos' && (
+              <IconButton label="Vorlagen" onClick={() => setTemplatesOpen(true)}>
+                <ClipboardList size={19} />
+              </IconButton>
+            )}
             <IconButton label="Kategorien verwalten" onClick={() => setManaging(true)}>
               <Shapes size={19} />
             </IconButton>
@@ -88,6 +95,7 @@ export default function GoalsTodos() {
       {view === 'todos' && <Todos onReport={setReport} colors={colors} />}
       {view === 'goals' && <Goals category={null} />}
       {view === 'habits' && <Habits category={null} />}
+      {templatesOpen && <TodoTemplatesSheet colors={colors} onClose={() => setTemplatesOpen(false)} />}
       {managing && <CategoryManager onClose={() => setManaging(false)} />}
       <ReportSheet week={report} onClose={() => setReport(null)} />
 

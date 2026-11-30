@@ -256,8 +256,7 @@ function TodoRow({
   const cats = useCategories()
   // Sonst (Geplant, Erledigt) nur das Symbol der Kategorie, dezent vor dem Titel – keine Plakette.
   const catEmoji = hideCategory ? undefined : findCategory(cats, todo.category)?.emoji
-  // Zeitplan: bis unter 2 Std. Standardhöhe, jede weitere volle Stunde eine halbe Zeile mehr, höchstens ab 4 Std.
-  const extra = timed ? Math.min(Math.max(Math.floor(durationMin(todo) / 60) - 1, 0), 3) : 0
+  const extra = timed ? timedExtra(todo) : 0
   const points = usePointsSettings().enabled
   const level = todo.level
   const { check, pendingColor } = useCheckTodo(cats)
@@ -284,7 +283,7 @@ function TodoRow({
   return (
     <li
       className={`flex border-b border-line/70 pr-4 last:border-0 ${extra ? 'items-stretch' : 'items-center'}`}
-      style={extra ? { minHeight: 56 + extra * 28 } : undefined}
+      style={extra ? { minHeight: timedHeight(extra) } : undefined}
     >
       <button
         type="button"
@@ -322,7 +321,7 @@ function TodoRow({
 }
 
 /** Kategorie-Zwischenzeile in den Zeitgruppen; im Farbmodus mit Pastellton. Ohne Kategorie: schlichte Zeile „Ohne Kategorie“. */
-function CategoryLine({ cat, tint, onMove }: { cat?: CategoryInfo; tint?: string; onMove?: () => void }) {
+export function CategoryLine({ cat, tint, onMove }: { cat?: CategoryInfo; tint?: string; onMove?: () => void }) {
   return (
     <li className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'} ${onMove ? 'pr-1' : ''}`}>
       {cat && <SymbolIcon value={cat.emoji} size={14} className="shrink-0 text-brand" />}
@@ -336,6 +335,11 @@ function CategoryLine({ cat, tint, onMove }: { cat?: CategoryInfo; tint?: string
     </li>
   )
 }
+
+/** Zeitplan: bis unter 2 Std. Standardhöhe, jede weitere volle Stunde eine halbe Zeile mehr, höchstens ab 4 Std. (Anzahl halber Zeilen) */
+export const timedExtra = (t: Pick<Todo, 'start' | 'end'>) => Math.min(Math.max(Math.floor(durationMin(t) / 60) - 1, 0), 3)
+/** Mindesthöhe einer Zeitplan-Zeile in px */
+export const timedHeight = (extra: number) => 56 + extra * 28
 
 /** Dauer in Minuten aus „HH:MM“-Beginn und -Ende (ohne Ende: 0) */
 function durationMin({ start, end }: Pick<Todo, 'start' | 'end'>) {

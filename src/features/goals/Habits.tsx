@@ -47,6 +47,20 @@ function weeklyStreak(log: string[], target: number) {
   return n
 }
 
+/**
+ * Aktuelle Serie eines Habits für die Übersicht. `safe`: heute schon abgehakt bzw. Wochenziel erreicht –
+ * sonst läuft die Serie noch von gestern bzw. der Vorwoche und ist heute noch offen.
+ */
+export function habitStreak(h: Habit) {
+  if (h.frequency === 'daily') {
+    const log = new Set(h.log)
+    return { count: dailyStreak(log), unit: 'day' as const, safe: log.has(today()) }
+  }
+  const target = h.perWeek ?? 1
+  const thisWeek = h.log.filter((d) => d >= startOfWeek()).length
+  return { count: weeklyStreak(h.log, target), unit: 'week' as const, safe: thisWeek >= target }
+}
+
 type Draft = { id?: string; title: string; frequency: HabitFrequency; perWeek: number; category?: string }
 
 export function Habits({ category }: { category: string | null }) {

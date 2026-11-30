@@ -109,6 +109,23 @@ export interface Todo {
   createdAt: number
 }
 
+/** Eintrag einer To-do-Vorlage: was beim Laden als To-do angelegt wird (Tag wählt man beim Laden) */
+export interface TemplateTodo {
+  title: string
+  category?: string
+  level?: Level
+  start?: string
+  end?: string
+}
+
+/** Gespeicherte To-do-Liste, z. B. „Montag“ – lässt sich auf einen Tag laden (features/goals/TodoTemplates.tsx) */
+export interface TodoTemplate {
+  id: string
+  name: string
+  items: TemplateTodo[]
+  createdAt: number
+}
+
 /** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
 export type Level = 'leicht' | 'mittel' | 'wichtig'
 
@@ -192,6 +209,7 @@ export const db = new Dexie('haushalt') as Dexie & {
   habits: EntityTable<Habit, 'id'>
   products: EntityTable<Product, 'id'>
   settings: EntityTable<Setting, 'id'>
+  todoTemplates: EntityTable<TodoTemplate, 'id'>
 }
 
 db.version(1).stores({
@@ -285,6 +303,10 @@ db.version(9).stores({
 
 db.version(10).stores({
   settings: 'id',
+})
+
+db.version(11).stores({
+  todoTemplates: 'id, name',
 })
 
 /**

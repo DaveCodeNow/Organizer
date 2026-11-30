@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, Pencil, Plus } from 'lucide-react'
+import { Upload, Pencil, Plus } from 'lucide-react'
 import { addToList, db, rememberProducts, type Ingredient, type Template, newId } from '../../lib/db'
 import { Button, Field, IconButton, Sheet, inputClass } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
@@ -49,7 +49,7 @@ export function TemplatesSheet({ open, onClose }: { open: boolean; onClose: () =
                 <Pencil size={17} />
               </IconButton>
               <Button variant="secondary" onClick={() => load(t)} disabled={t.items.length === 0}>
-                <Download size={18} /> Laden
+                <Upload size={18} /> Laden
               </Button>
             </li>
           ))}
