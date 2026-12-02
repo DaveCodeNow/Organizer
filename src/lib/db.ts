@@ -94,6 +94,8 @@ export interface Todo {
   category?: string
   /** Punkte-Stufe, beim Anlegen gewählt; leer = keine Punkte */
   level?: Level
+  /** Freie Notiz zum To-do */
+  note?: string
   /** Erledigt und aus der Liste entfernt – bleibt für die Wochenrückblicke erhalten */
   archived?: boolean
   /** Wiederholung; braucht ein Fälligkeitsdatum. Beim Abhaken entsteht das nächste To-do (features/goals/repeat.ts). */
@@ -124,6 +126,14 @@ export interface TodoTemplate {
   name: string
   items: TemplateTodo[]
   createdAt: number
+}
+
+/** Notiz zu einem Tag (Heute/Morgen in den To-dos). ID ist das Datum, damit Geräte beim Sync denselben Datensatz treffen. */
+export interface DayNote {
+  /** YYYY-MM-DD */
+  id: string
+  text: string
+  updatedAt: number
 }
 
 /** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
@@ -210,6 +220,7 @@ export const db = new Dexie('haushalt') as Dexie & {
   products: EntityTable<Product, 'id'>
   settings: EntityTable<Setting, 'id'>
   todoTemplates: EntityTable<TodoTemplate, 'id'>
+  dayNotes: EntityTable<DayNote, 'id'>
 }
 
 db.version(1).stores({
@@ -307,6 +318,10 @@ db.version(10).stores({
 
 db.version(11).stores({
   todoTemplates: 'id, name',
+})
+
+db.version(12).stores({
+  dayNotes: 'id',
 })
 
 /**

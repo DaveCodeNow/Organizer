@@ -7,6 +7,7 @@ import { Button, CheckCircle, EmptyState, Field, SectionTitle, Sheet, fieldClass
 import { confirmDialog } from '../../components/Confirm'
 import { toast } from '../../components/Toast'
 import { CategoryPicker, CategoryTag, categoryLabel, findCategory, useCategories } from './categories'
+import { NoteButton, NoteSheet } from './Notes'
 
 // Ziele haben kein eigenes Symbol – Symbole gehören zu den Kategorien (sichtbar in den Gruppen-Überschriften).
 type Draft = { id?: string; title: string; category?: string; note: string; targetDate: string; subgoals: SubGoal[]; done: boolean }
@@ -120,6 +121,7 @@ function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
+  const [noteOpen, setNoteOpen] = useState(false)
   const doneCount = goal.subgoals.filter((s) => s.done).length
   const p = progress(goal)
 
@@ -150,6 +152,8 @@ function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
           {meta && <span className="shrink-0 text-xs text-muted">{meta}</span>}
           <ChevronDown size={16} className={`shrink-0 text-muted transition ${open ? 'rotate-180' : ''}`} />
         </button>
+        {/* Dezent rechts: Notiz – gedämpft ohne, Karamell mit Notiz */}
+        <NoteButton has={!!goal.note} label={goal.title} onClick={() => setNoteOpen(true)} />
       </div>
 
       {open && (
@@ -172,7 +176,11 @@ function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
             </>
           )}
 
-          {goal.note && <p className="mt-1 text-sm whitespace-pre-line text-muted">{goal.note}</p>}
+          {goal.note && (
+            <button type="button" onClick={() => setNoteOpen(true)} className="mt-1 w-full text-left text-sm whitespace-pre-line text-muted">
+              {goal.note}
+            </button>
+          )}
 
           {adding ? (
             <form onSubmit={addSub} className="mt-2 flex gap-2">
@@ -206,6 +214,7 @@ function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
           )}
         </div>
       )}
+      {noteOpen && <NoteSheet title="Notiz" about={goal.title} value={goal.note} onSave={(note) => db.goals.update(goal.id, { note })} onClose={() => setNoteOpen(false)} />}
     </li>
   )
 }

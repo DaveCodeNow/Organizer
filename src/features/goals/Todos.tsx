@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw } from 'lucide-react'
+import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
-import { Button, CheckCircle, Chips, EmptyState, Field, SectionTitle, Sheet, inputClass } from '../../components/ui'
+import { Button, CheckCircle, Chips, EmptyState, Field, SectionTitle, Sheet, fieldClass, inputClass } from '../../components/ui'
 import { GROUPS, GROUP_LABELS, HORIZONS, byTime, dayLabel, groupOf, horizonOf, isFixed, isNow, timeLabel, type GroupId } from './horizons'
 import { CategoryPicker, categoryTints, createCategory, extractHashtag, findCategory, useCategories, type CategoryInfo } from './categories'
 import { LEVEL_POINTS, levelInfo, nextLevel, pointsLabel, pointsOf, usePointsSettings, weekStats } from './points'
@@ -15,6 +15,7 @@ import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repe
 import { useCheckTodo } from './useCheckTodo'
 import { MoveBlock } from './MoveBlock'
 import { GapHint, GapsSheet } from './Gaps'
+import { DayNoteText, NoteButton, NoteSheet, saveDayNote, useDayNote } from './Notes'
 
 
 export function Todos({ onReport, colors }: { onReport: (week: string) => void; colors?: boolean }) {
@@ -117,7 +118,9 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
             return (
             <Fragment key={g.id}>
               <section>
-                <SectionTitle
+                <GroupTitle
+                  day={g.id === 'heute' ? today() : g.id === 'morgen' ? addDays(today(), 1) : undefined}
+                  dayName={GROUP_LABELS[g.id]}
                   action={
                     g.id === 'überfällig' ? (
                       <button type="button" onClick={() => moveToToday(g.items)} className="flex h-10 items-center px-1 text-sm font-semibold text-brand">
@@ -139,7 +142,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                 >
                   <span className={g.id === 'überfällig' ? 'text-warn' : ''}>{GROUP_LABELS[g.id]}</span>
                   <span className="font-normal">· {g.items.length}</span>
-                </SectionTitle>
+                </GroupTitle>
                 {/* Zeitplan: To-dos mit Uhrzeit oben nach Tag und Uhrzeit; Kategorie-Zeile wie unten, aufeinanderfolgende derselben Kategorie teilen sich eine */}
                 {g.items.some((t) => t.start) && (
                   <ul className="mb-2 overflow-hidden rounded-3xl bg-surface">
@@ -290,6 +293,7 @@ function TodoRow({
   // Läuft das Zeitfenster gerade, wird die Uhrzeit dezent hervorgehoben
   const now = group === 'heute' && !todo.done && isNow(todo)
   const title = planned ? `Erscheint ab ${formatDate(visibleFrom(todo))}` : undefined
+  const [noteOpen, setNoteOpen] = useState(false)
 
   return (
     <li
@@ -316,6 +320,8 @@ function TodoRow({
         )}
         {points && level && todo.done && <span className="shrink-0 text-xs font-medium text-muted">+{LEVEL_POINTS[level]}</span>}
       </button>
+      {/* Notiz-Symbol nur, wenn es eine Notiz gibt – angelegt wird sie im Editor */}
+      {todo.note && <NoteButton has label={todo.title} onClick={() => setNoteOpen(true)} className={`-mr-2 ml-1 ${extra ? 'mt-2' : ''}`} />}
       {points && level && !todo.done && (
         <button
           type="button"
@@ -327,7 +333,26 @@ function TodoRow({
           <LevelDots level={level} />
         </button>
       )}
+      {noteOpen && <NoteSheet title="Notiz" about={todo.title} value={todo.note} onSave={(note) => db.todos.update(todo.id, { note })} onClose={() => setNoteOpen(false)} />}
     </li>
+  )
+}
+
+/** Überschrift einer Zeitgruppe; bei Heute/Morgen (`day`) mit Notiz-Symbol und der Tagesnotiz darunter. */
+function GroupTitle({ day, dayName, action, children }: { day?: string; dayName: string; action?: ReactNode; children: ReactNode }) {
+  const note = useDayNote(day)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <SectionTitle action={action}>
+        {children}
+        {day && <NoteButton has={!!note} label={dayName} onClick={() => setOpen(true)} className="-my-2 -ml-2" />}
+      </SectionTitle>
+      {note && <DayNoteText text={note.text} onOpen={() => setOpen(true)} />}
+      {open && day && (
+        <NoteSheet title={`Notiz für ${dayName}`} about={formatDate(day)} value={note?.text} onSave={(text) => saveDayNote(day, text)} onClose={() => setOpen(false)} />
+      )}
+    </>
   )
 }
 
@@ -401,6 +426,9 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [category, setCategory] = useState(todo.category)
   const [level, setLevel] = useState<Level | undefined>(todo.level)
   const [repeat, setRepeat] = useState<Repeat | undefined>(todo.repeat)
+  const [note, setNote] = useState(todo.note ?? '')
+  // Notizfeld erst auf Wunsch zeigen (dezenter Link), außer es gibt schon eine Notiz
+  const [showNote, setShowNote] = useState(!!todo.note)
   // Fester Tag (Kalender) vs. Zeitraum: eigenes Datum und „Heute“ sind fest, die anderen Zeiträume nicht
   const [fixed, setFixed] = useState(() => (todo.id ? isFixed(todo) : !!todo.fixed))
   // Optionales Zeitfenster, nur bei festem Tag (z. B. Lerntag: 9:00–11:00 Kapitel 3)
@@ -443,7 +471,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const times = { start: timed ? start : undefined, end: timed && end && !endInvalid ? end : undefined }
     // Datum im Editor geändert = die Serie bewusst verlegt, der ursprüngliche Termin aus „Block verschieben“ gilt nicht mehr
     const moved = due === todo.due ? {} : { movedFrom: undefined }
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, level: points ? level : todo.level, repeat: rep, repeatDay, ...moved }
+    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
@@ -550,6 +578,23 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
             <LevelPicker value={level} onChange={setLevel} />
             <p className="text-xs text-muted">{level ? pointsLabel(LEVEL_POINTS[level]) : 'Keine Punkte für dieses To-do'}</p>
           </div>
+        )}
+
+        {showNote ? (
+          <Field label="Notiz">
+            <textarea
+              autoFocus={!todo.note}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              placeholder="Details, Links, Gedanken …"
+              className={`${fieldClass} block w-full resize-none py-3`}
+            />
+          </Field>
+        ) : (
+          <button type="button" onClick={() => setShowNote(true)} className="-my-2 flex h-10 items-center gap-1.5 px-1 text-sm text-muted">
+            <StickyNote size={15} strokeWidth={1.75} /> Notiz hinzufügen
+          </button>
         )}
 
         <div className="flex gap-2 pt-1">
