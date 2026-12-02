@@ -24,13 +24,16 @@ Was eine Zeile ist, entscheidet ihr Anfang.
 | `# Name` | Kategorie für alle folgenden Zeilen, bis zur nächsten `#`-Zeile. Neue Kategorien werden angelegt. `# Ohne` hebt die Kategorie auf. | `# Haushalt` |
 | `Ziel: Titel` | Legt ein Ziel an. Gibt es schon ein offenes Ziel mit gleichem Namen, bekommt es nur die neuen Unterziele. Einzige Angabe: Zieldatum mit `bis`. | `Ziel: Umzug geschafft · bis 30.04.2027` |
 | `- Text` direkt unter `Ziel:` | Unterziel dieses Ziels. Gilt bis zur nächsten Leerzeile. Unterziele haben keine Angaben. | `- Kartons besorgen` |
+| `Kaufen: A, B` | Artikel für die Einkaufsliste, durch Komma getrennt, gern mit Menge vorne (`2 m Klebeband`). Unter einem `Ziel:` werden sie mit dem Ziel verknüpft. | `Kaufen: Holzleim, 2 m Klebeband` |
+| `Kaufen:` allein | Jede folgende Zeile ist ein Einkaufsartikel, bis zur nächsten Leerzeile. Hier ist ein Komma ein Hinweis und fällt weg (`Zwiebel, gehackt`). | `Kaufen:` + `- 4 Holzschrauben` |
 | `> Text` | Notiz zur Zeile darüber (To-do oder Ziel). Mehrere `>`-Zeilen ergeben eine mehrzeilige Notiz. | `> Bei Oma nach Kartons fragen` |
-| Leerzeile | Beendet die Unterziel-Liste eines Ziels. Die Kategorie bleibt. | |
-| alles andere | To-do | `Fenster putzen · samstag` |
+| Leerzeile | Beendet die Unterziel-Liste eines Ziels. Die Kategorie und die Ziel-Verknüpfung bleiben. | |
+| alles andere | To-do. Steht es unter einem `Ziel:`, wird es mit diesem Ziel verknüpft (bis zur nächsten `#`- oder `Ziel:`-Zeile). | `Fenster putzen · samstag` |
 
-**Wichtig:** To-dos hängen in HomeMind nicht an einem Ziel, sondern nur an einer Kategorie.
-Was beim Ziel abgehakt werden soll, muss ein Unterziel sein. Was einen Termin, eine Uhrzeit oder Punkte braucht, muss ein To-do sein.
-Damit beides zusammengehört, stehen Ziel und To-dos unter derselben `#`-Kategorie.
+**Unterziel oder To-do?** Unterziele sind Meilensteine, die direkt am Ziel abgehakt werden, ohne Termin.
+To-dos sind konkrete Aufgaben mit Termin, Uhrzeit oder Punkten. Stehen sie unter dem Ziel, sind sie mit ihm verknüpft,
+und man kann die To-do-Liste nach diesem Ziel filtern.
+To-dos, die zu keinem Ziel gehören, kommen unter eine eigene `#`-Überschrift ohne `Ziel:`.
 
 ## Angaben zu To-dos
 
@@ -63,6 +66,18 @@ Literatur sichten · morgen · 10:00–11:30 · wichtig
 > Fokus auf Fanmobilität
 Betreuer anschreiben · bis 15.12. · mittel
 Schreibblock · montag · 9–12 · wöchentlich
+Kaufen: Karteikarten, 2 Textmarker
+
+# Heimwerken
+Ziel: Regal fürs Arbeitszimmer
+- Maße genommen
+- Regal steht
+
+Holz zuschneiden lassen · samstag · 10:00–11:00
+Kaufen:
+- 4 Holzschrauben
+- Holzleim
+- 2 m Klebeband
 
 # Haushalt
 Kühlschrank abtauen · samstag · 10:00–11:00 · mittel · monatlich
@@ -79,9 +94,10 @@ Ideen für Silvester sammeln
 - **Datum ohne Punkt oder mit Monatsnamen** (`4 Dezember`, `Dez 4`): nicht erkannt. Immer `4.12.` schreiben.
 - **Zeitangaben wie „abends“, „vormittags“:** nicht erkannt. Konkrete Uhrzeit oder weglassen.
 - **Unterziele ohne `- ` oder mit Leerzeile davor:** werden zu To-dos.
-- **Angaben bei Unterzielen:** Unterziele haben keine Termine. Was einen Termin braucht, als To-do unter dieselbe Kategorie schreiben.
+- **Angaben bei Unterzielen:** Unterziele haben keine Termine. Was einen Termin braucht, als To-do (ohne `- `) unter das Ziel schreiben, nach einer Leerzeile.
 - **Mehrere Angaben derselben Art** (zwei Daten): nur die letzte zählt.
-- **Komma statt Mittelpunkt als Trenner:** Kommas gehören zum Titel. Nur ` · ` oder ` | ` trennen.
+- **Komma statt Mittelpunkt als Trenner:** Kommas gehören zum Titel. Nur ` · ` oder ` | ` trennen (Ausnahme: `Kaufen: A, B`).
+- **Einkaufsartikel als To-do:** „Holzleim kaufen“ wird ein To-do. Was auf die Einkaufsliste soll, mit `Kaufen:` schreiben. Einkaufsartikel haben keine Angaben (kein Termin, keine Stufe), nur eine Menge vorne.
 
 ## Prompt-Vorlage für andere KIs
 
@@ -92,7 +108,8 @@ Wandle die Stichpunkte in genau dieses Format um.
 - Verwende nur die erlaubten Schreibweisen aus der Beschreibung.
 - Erfinde keine Termine, Uhrzeiten oder Stufen, die ich nicht genannt habe.
 - Ordne alles einer passenden Kategorie (# Name) zu.
-- Was zu einem Ziel gehört und keinen Termin hat, wird ein Unterziel; mit Termin wird es ein To-do unter derselben Kategorie.
+- Was zu einem Ziel gehört und keinen Termin hat, wird ein Unterziel; konkrete Aufgaben mit Termin werden To-dos direkt unter dem Ziel (nach einer Leerzeile), damit sie verknüpft sind.
+- Dinge, die gekauft werden müssen, kommen als „Kaufen:“-Zeile unter das passende Ziel, nicht als To-do.
 - Wenn etwas unklar ist, frag vorher nach, statt zu raten.
 
 Heute ist der <Datum>.

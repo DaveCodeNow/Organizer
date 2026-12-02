@@ -13,7 +13,7 @@ const SKIP = /^(leitungs|warmes |kaltes |lauwarmes )?wasser$/i
  * Viele Produkte auf einmal: Text einfügen (z. B. Zutaten oder Materialien aus einem Rezept von Claude),
  * jede Zeile wird ein Produkt mit Menge und Kategorie. Vorschau mit Haken, dann auf die Liste.
  */
-export function PasteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function PasteSheet({ open, goal, onClose }: { open: boolean; /** Ziel aus dem aktiven Filter (genau eins gewählt) */ goal?: string; onClose: () => void }) {
   const [text, setText] = useState('')
   // Von Hand umgeschaltete Einträge (gegenüber der Voreinstellung), nach Name
   const [toggled, setToggled] = useState<Set<string>>(new Set())
@@ -61,7 +61,7 @@ export function PasteSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   const run = async (add: boolean) => {
     const saved = await save()
-    if (add) await addToList(chosen)
+    if (add) await addToList(chosen.map((e) => ({ ...e, goal })))
     const added = add ? `${chosen.length} ${chosen.length === 1 ? 'Produkt' : 'Produkte'} hinzugefügt` : undefined
     toast([added, saved].filter(Boolean).join(' · '))
     close()

@@ -63,9 +63,10 @@ function parseBulkLine(line: string): BulkEntry | undefined {
  * Eingefügten Text in einzelne Produkte zerlegen: eine Zeile pro Produkt, „Salz und Pfeffer“ wird geteilt,
  * eine einzelne Zeile mit Kommas ist eine Aufzählung. Gleiche Produkte werden zusammengefasst.
  */
-export function parseBulk(text: string): BulkEntry[] {
+export function parseBulk(text: string, commaList = true): BulkEntry[] {
   let lines = text.split(/\r?\n/).filter((l) => l.trim())
-  if (lines.length === 1 && /[,;]/.test(lines[0])) lines = lines[0].split(/\s*[,;]\s*/)
+  // `commaList: false` – Komma ist ein Hinweis („Zwiebel, gehackt“), keine Aufzählung
+  if (commaList && lines.length === 1 && /[,;]/.test(lines[0])) lines = lines[0].split(/\s*[,;]\s*/)
   const out: BulkEntry[] = []
   for (const line of lines) {
     // „Salz und Pfeffer“, „Schrauben & Dübel“ → zwei Produkte

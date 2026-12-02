@@ -1,6 +1,7 @@
 import type { Level, Repeat } from '../../lib/db'
 import { addDays, endOfMonth, endOfWeek, endOfYear, fromISO, toISO, today } from '../../lib/dates'
 import { endOfNextWeek } from './horizons'
+import { parseBulk } from '../../lib/parse'
 
 /*
  * Text-Import für To-dos und Ziele mit Unterzielen (ImportSheet.tsx). Format, eine Angabe pro Zeile:
@@ -8,8 +9,10 @@ import { endOfNextWeek } from './horizons'
  *   # Masterarbeit                         → Kategorie für alle folgenden Zeilen
  *   Ziel: Masterarbeit abgeben · bis 31.03.2027
  *   - Kapitel 1 schreiben                  → Unterziel (direkt unter „Ziel:“, bis zur nächsten Leerzeile)
- *   Literatur sichten · morgen · 10:00–11:30 · wichtig
+ *   Literatur sichten · morgen · 10:00–11:30 · wichtig   → To-do, mit dem Ziel darüber verknüpft (bis zur nächsten #- oder Ziel:-Zeile)
  *   Wäsche · samstag · wöchentlich
+ *   Kaufen: 2 m Klebeband, Holzleim         → Einkaufsliste (unter einem Ziel mit ihm verknüpft)
+ *   Kaufen:                                → … oder als Block: jede Zeile darunter ein Artikel, bis zur Leerzeile
  *   > Notiz zur Zeile darüber
  *
  * Angaben nach „·“ oder „|“, Reihenfolge egal. Nicht Erkanntes bleibt im Titel und wird in der Vorschau markiert.
@@ -28,6 +31,8 @@ export interface ImportTodo {
   level?: Level
   repeat?: Repeat
   note?: string
+  /** `key` des Ziels darüber im Text – das To-do wird mit ihm verknüpft */
+  goalKey?: string
   unknown: string[]
 }
 
@@ -42,7 +47,22 @@ export interface ImportGoal {
   unknown: string[]
 }
 
-export type ImportItem = ImportTodo | ImportGoal
+/** Artikel für die Einkaufsliste */
+export interface ImportShop {
+  kind: 'shop'
+  key: string
+  /** Produktname */
+  title: string
+  quantity: string
+  goalKey?: string
+  /** Notizen gibt es an Einkaufsartikeln nicht – `>`-Zeilen danach werden ignoriert */
+  note?: string
+  unknown: string[]
+}
+
+export type ImportItem = ImportTodo | ImportGoal | ImportShop
+
+const SHOP = /^(?:kaufen|einkauf|einkaufen|besorgen)\s*:\s*(.*)$/i
 
 const WEEKDAYS = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag']
 
@@ -142,13 +162,25 @@ export function parseImport(text: string): ImportItem[] {
   let category: string | undefined
   // Offenes Ziel: „- …“-Zeilen darunter sind Unterziele, bis zur nächsten Leerzeile
   let goal: ImportGoal | undefined
+  // Ziel, mit dem folgende To-dos verknüpft werden – gilt bis zur nächsten Kategorie oder zum nächsten Ziel
+  let linked: ImportGoal | undefined
   let last: ImportItem | undefined
+  // „Kaufen:“ allein auf der Zeile: alles darunter bis zur Leerzeile sind Einkaufsartikel
+  let shopBlock = false
   let n = 0
+  // Einzeilig („Kaufen: Leim, Schrauben“) ist das Komma eine Aufzählung, im Block ein Hinweis („Zwiebel, gehackt“)
+  const pushShop = (text: string, commaList: boolean) => {
+    for (const e of parseBulk(text, commaList)) {
+      items.push({ kind: 'shop', key: `s${n++}`, title: e.name, quantity: e.quantity, goalKey: linked?.key, unknown: [] })
+    }
+    last = undefined
+  }
 
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
     if (!line) {
       goal = undefined
+      shopBlock = false
       continue
     }
     // Notiz zur vorigen Zeile
@@ -161,7 +193,8 @@ export function parseImport(text: string): ImportItem[] {
     if (line.startsWith('#')) {
       category = line.replace(/^#+\s*/, '').trim() || undefined
       if (category && /^(ohne|ohne kategorie|keine)$/i.test(category)) category = undefined
-      goal = undefined
+      goal = linked = undefined
+      shopBlock = false
       continue
     }
     // Ziel
@@ -176,7 +209,20 @@ export function parseImport(text: string): ImportItem[] {
       }
       if (g.unknown.length) g.title = [g.title, ...g.unknown].join(' · ')
       items.push(g)
-      goal = last = g
+      goal = linked = last = g
+      shopBlock = false
+      continue
+    }
+    // Einkaufsartikel
+    const shop = line.match(SHOP)
+    if (shop) {
+      goal = undefined
+      if (shop[1].trim()) pushShop(shop[1], true)
+      else shopBlock = true
+      continue
+    }
+    if (shopBlock) {
+      pushShop(line, false)
       continue
     }
     const content = line.replace(BULLET, '').replace(CHECKBOX, '').trim()
@@ -187,7 +233,9 @@ export function parseImport(text: string): ImportItem[] {
       continue
     }
     goal = undefined
-    items.push((last = parseTodo(content, category, `t${n++}`)))
+    const todo = parseTodo(content, category, `t${n++}`)
+    if (linked) todo.goalKey = linked.key
+    items.push((last = todo))
   }
   return items.filter((i) => i.title)
 }

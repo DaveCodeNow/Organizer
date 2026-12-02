@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote } from 'lucide-react'
+import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote, Target } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
@@ -16,12 +16,30 @@ import { useCheckTodo } from './useCheckTodo'
 import { MoveBlock } from './MoveBlock'
 import { GapHint, GapsSheet } from './Gaps'
 import { DayNoteText, NoteButton, NoteSheet, saveDayNote, useDayNote } from './Notes'
+import { FilterBar, GoalPicker, isFiltering, matchesFilter, NO_FILTER, type TodoFilter } from './goalLinks'
 
 
-export function Todos({ onReport, colors }: { onReport: (week: string) => void; colors?: boolean }) {
+export function Todos({
+  onReport,
+  colors,
+  filter = NO_FILTER,
+  onEditFilter,
+  onClearFilter,
+}: {
+  onReport: (week: string) => void
+  colors?: boolean
+  /** Nur To-dos bestimmter Ziele/Kategorien zeigen (Trichter im Header) */
+  filter?: TodoFilter
+  onEditFilter?: () => void
+  onClearFilter?: () => void
+}) {
   const all = useLiveQuery(() => db.todos.toArray(), [])
   // Archivierte (erledigt und entfernt) bleiben nur für die Punkte-Rückblicke erhalten.
   const todos = useMemo(() => all?.filter((t) => !t.archived), [all])
+  // Angezeigt wird nur, was zum Filter passt; die Lücken im Tag rechnen weiter mit allen To-dos
+  const filtering = isFiltering(filter)
+  const visible = useMemo(() => todos?.filter((t) => matchesFilter(t, filter)), [todos, filter])
+  const goalNames = useLiveQuery(async () => new Map((await db.goals.toArray()).map((g) => [g.id, g.title])), [])
   const cats = useCategories()
   const points = usePointsSettings()
   const week = useMemo(() => (points.enabled && all ? weekStats(all, cats, startOfWeek()) : undefined), [points.enabled, all, cats])
@@ -36,12 +54,12 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
 
   const { groups, done, planned } = useMemo(() => {
     // Wiederkehrende To-dos mit fernem Termin erst kurz vorher zeigen (z. B. jährliche 4 Wochen vorher)
-    const planned = (todos ?? []).filter((t) => isPlanned(t)).sort((a, b) => a.due!.localeCompare(b.due!))
-    const open = (todos ?? []).filter((t) => !t.done && !isPlanned(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || byTime(a, b) || a.createdAt - b.createdAt)
+    const planned = (visible ?? []).filter((t) => isPlanned(t)).sort((a, b) => a.due!.localeCompare(b.due!))
+    const open = (visible ?? []).filter((t) => !t.done && !isPlanned(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || byTime(a, b) || a.createdAt - b.createdAt)
     const groups = GROUPS.map((id) => ({ id, items: open.filter((t) => groupOf(t.due) === id) })).filter((g) => g.items.length > 0)
-    const done = (todos ?? []).filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
+    const done = (visible ?? []).filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
     return { groups, done, planned }
-  }, [todos])
+  }, [visible])
 
   // Punkte für heute: schon heute erledigte (auch archivierte) + noch offene in „Heute“ (Überfällige zählen erst, wenn sie auf heute gesetzt werden).
   const todayPoints = useMemo(() => {
@@ -65,7 +83,10 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
     toast(items.length === 1 ? 'Auf heute verschoben' : `${items.length} To-dos auf heute verschoben`)
   }
 
-  if (!todos) return null
+  if (!todos || !visible) return null
+  const goalName = (t: Todo) => (t.goal ? goalNames?.get(t.goal) : undefined)
+  // Neues To-do im Filter: ist genau ein Ziel bzw. eine Kategorie gewählt, wird sie vorbelegt
+  const preset = { goal: filter.goals.length === 1 ? filter.goals[0] : undefined, category: filter.cats.length === 1 ? filter.cats[0] : undefined }
 
   return (
     <>
@@ -76,7 +97,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
             type="button"
             aria-label="Neues To-do"
             title="Neues To-do"
-            onClick={() => setEditing({ title: '', due: today(), fixed: true })}
+            onClick={() => setEditing({ title: '', due: today(), fixed: true, ...preset })}
             className="pointer-events-auto grid size-14 place-items-center rounded-full bg-brand text-surface ring-4 ring-bg transition hover:brightness-105 active:scale-95"
           >
             <Plus size={26} strokeWidth={2.2} />
@@ -91,7 +112,15 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
         </div>
       )}
 
-      {todos.length === 0 ? (
+      {filtering && onEditFilter && onClearFilter && (
+        <div className="pt-1">
+          <FilterBar filter={filter} count={visible.filter((t) => !t.done).length} onEdit={onEditFilter} onClear={onClearFilter} />
+        </div>
+      )}
+
+      {filtering && visible.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-muted">Keine To-dos für diesen Filter.</p>
+      ) : todos.length === 0 ? (
         <EmptyState icon={CircleCheck} title="Nichts zu tun?" text="Lege ein To-do an und wähle, bis wann es erledigt sein soll." />
       ) : (
         // Unten Platz lassen, damit der schwebende Knopf das letzte To-do nicht verdeckt
@@ -156,7 +185,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                         return (
                           <Fragment key={t.id}>
                             {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} onMove={cat && move(cat)} />}
-                            <TodoRow todo={t} group={g.id} timed hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />
+                            <TodoRow todo={t} group={g.id} timed hideCategory tint={tintOf(t)} goal={goalName(t)} onEdit={() => setEditing(t)} />
                           </Fragment>
                         )
                       })}
@@ -169,7 +198,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                     const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
                       b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} onMove={move(b.cat)} />,
-                      ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory tint={tintOf(t)} onEdit={() => setEditing(t)} />),
+                      ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory tint={tintOf(t)} goal={goalName(t)} onEdit={() => setEditing(t)} />),
                     ]
                   })}
                 </ul>
@@ -199,7 +228,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
                 <>
                   <ul className="overflow-hidden rounded-3xl bg-surface/60">
                     {planned.map((t) => (
-                      <TodoRow key={t.id} todo={t} planned onEdit={() => setEditing(t)} />
+                      <TodoRow key={t.id} todo={t} planned goal={goalName(t)} onEdit={() => setEditing(t)} />
                     ))}
                   </ul>
                   <p className="mt-2 px-1 text-xs text-muted">Wiederkehrende To-dos erscheinen erst kurz vor dem Termin in der Liste.</p>
@@ -231,7 +260,7 @@ export function Todos({ onReport, colors }: { onReport: (week: string) => void; 
               {showDone && (
                 <ul className="overflow-hidden rounded-3xl bg-surface/60">
                   {done.map((t) => (
-                    <TodoRow key={t.id} todo={t} onEdit={() => setEditing(t)} />
+                    <TodoRow key={t.id} todo={t} goal={goalName(t)} onEdit={() => setEditing(t)} />
                   ))}
                 </ul>
               )}
@@ -254,9 +283,12 @@ function TodoRow({
   hideCategory,
   timed,
   tint,
+  goal,
   onEdit,
 }: {
   todo: Todo
+  /** Titel des verknüpften Ziels – dezent als Symbol */
+  goal?: string
   group?: GroupId
   planned?: boolean
   /** Farbe der Kategorie in dieser Gruppe (für die Abhak-Feier, gleich wie die Kategorie-Zeile im Farbmodus) */
@@ -314,6 +346,7 @@ function TodoRow({
           {catEmoji && <SymbolIcon value={catEmoji} size={15} className="mr-1.5 -mt-0.5 inline-block text-brand" />}
           {todo.title}
         </span>
+        {goal && <Target size={14} className="shrink-0 text-muted" aria-label={`Ziel: ${goal}`}><title>{`Ziel: ${goal}`}</title></Target>}
         {todo.repeat && !todo.done && <RepeatIcon size={14} className="shrink-0 text-muted" aria-label={todo.due ? repeatLabel(todo.repeat, todo.due) : 'Wiederkehrend'} />}
         {label && (
           <span title={title} className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${overdue ? 'bg-warn-soft text-warn' : now ? 'bg-sand text-ink' : 'bg-bg text-muted'}`}>{label}</span>
@@ -424,6 +457,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [title, setTitle] = useState(todo.title)
   const [due, setDue] = useState(todo.due)
   const [category, setCategory] = useState(todo.category)
+  const [goal, setGoal] = useState(todo.goal)
   const [level, setLevel] = useState<Level | undefined>(todo.level)
   const [repeat, setRepeat] = useState<Repeat | undefined>(todo.repeat)
   const [note, setNote] = useState(todo.note ?? '')
@@ -471,7 +505,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const times = { start: timed ? start : undefined, end: timed && end && !endInvalid ? end : undefined }
     // Datum im Editor geändert = die Serie bewusst verlegt, der ursprüngliche Termin aus „Block verschieben“ gilt nicht mehr
     const moved = due === todo.due ? {} : { movedFrom: undefined }
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved }
+    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
@@ -565,6 +599,20 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
           <p className="text-xs text-muted">
             {repeat && due ? `${repeatLabel(repeat, due)} – nach dem Abhaken kommt das nächste To-do` : 'Tag oben wählen, dann den Rhythmus'}
           </p>
+        </div>
+
+        <div>
+          <span className="mb-1.5 flex items-center justify-between text-sm font-semibold">
+            Ziel <span className="font-normal text-muted">optional</span>
+          </span>
+          <GoalPicker
+            value={goal}
+            onChange={(g) => {
+              setGoal(g?.id)
+              // Kategorie des Ziels übernehmen, solange noch keine gewählt ist
+              if (g?.category && !category) setCategory(g.category)
+            }}
+          />
         </div>
 
         <div>

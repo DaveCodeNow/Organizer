@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Bookmark, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ClipboardPaste, ListPlus, Palette, Rows3, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bookmark, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ClipboardPaste, Funnel, ListPlus, Palette, Rows3, Target, type LucideIcon } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { addToList, clearChecked, clearList, db, deleteItem, migrateDrogerie, saveListAsTemplate, toggleItem, type ListItem, type Product, type Recipe } from '../../lib/db'
 import { likelyTypo } from '../../lib/products'
@@ -14,6 +14,8 @@ import { TemplatesSheet } from './TemplatesSheet'
 import { ProductsSheet } from './ProductsSheet'
 import { ProductSuggestions } from './ProductSuggestions'
 import { PasteSheet } from './PasteSheet'
+import { CategoriesContext, useCategoriesQuery } from '../goals/categories'
+import { FilterBar, FilterSheet, NO_FILTER, isFiltering, setSharedFilter, useSharedFilter } from '../goals/goalLinks'
 
 // Darstellung der Liste: nach Kategorien gruppiert (Überschriften) oder kompakt (eine Liste, Kategorie als Icon).
 // Bewusst nur lokal im Gerät gespeichert – bleibt über Neustart und Abmelden hinweg erhalten.
@@ -38,8 +40,25 @@ function readColors() {
 }
 
 export default function ShoppingList() {
-  const items = useLiveQuery(() => db.listItems.toArray(), [])
+  const allItems = useLiveQuery(() => db.listItems.toArray(), [])
+  // Filter nach Zielen/Kategorien – derselbe wie in den To-dos. Ein Artikel passt, wenn sein Ziel gewählt ist
+  // oder die Kategorie seines Ziels (Artikel selbst haben nur Supermarkt-Kategorien).
+  const filter = useSharedFilter()
+  const filtering = isFiltering(filter)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const goalCats = useCategoriesQuery()
   const recipes = useLiveQuery(() => db.recipes.orderBy('name').toArray(), [])
+  // Titel der Ziele, für die dezente Markierung an Artikeln mit Ziel
+  const goals = useLiveQuery(async () => new Map((await db.goals.toArray()).map((g) => [g.id, g])), [])
+  const goalOf = (i: ListItem) => (i.goal ? goals?.get(i.goal)?.title : undefined)
+  const items = useMemo(() => {
+    if (!filtering || !allItems) return allItems
+    return allItems.filter((i) => {
+      if (!i.goal) return false
+      const cat = goals?.get(i.goal)?.category
+      return filter.goals.includes(i.goal) || (!!cat && filter.cats.includes(cat))
+    })
+  }, [allItems, filtering, filter, goals])
   const [text, setText] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
@@ -80,11 +99,15 @@ export default function ShoppingList() {
     [open],
   )
 
-  if (!items) return null
+  if (!items || !allItems) return null
   const total = items.length
+  // Kopfzeile und Fortschritt beziehen sich immer auf die ganze Liste
+  const allDone = allItems.filter((i) => i.checked).length
+  // Bei genau einem gefilterten Ziel bekommen neue Artikel dieses Ziel
+  const presetGoal = filter.goals.length === 1 ? filter.goals[0] : undefined
 
   const add = async (entry: { name: string; quantity: string; category?: Product['category'] }) => {
-    await addToList([entry])
+    await addToList([{ ...entry, goal: presetGoal }])
     setText('')
     setTypo(null)
   }
@@ -104,12 +127,18 @@ export default function ShoppingList() {
   }
 
   return (
-    <>
+    <CategoriesContext.Provider value={goalCats}>
       <PageHeader
         title={<>Was <em>fehlt</em>?</>}
-        subtitle={total === 0 ? 'Was brauchst du?' : `${done.length} von ${total} im Wagen`}
+        subtitle={allItems.length === 0 ? 'Was brauchst du?' : `${allDone} von ${allItems.length} im Wagen`}
         action={
           <div className="flex gap-2">
+            {/* Nur sichtbar, wenn es Ziele gibt, für die eingekauft wird – oder wenn schon gefiltert ist */}
+            {(filtering || allItems.some((i) => i.goal)) && (
+              <IconButton label={filtering ? 'Filter ändern' : 'Nach Ziel filtern'} tone={filtering ? 'brand' : 'plain'} onClick={() => setFilterOpen(true)}>
+                <Funnel size={18} />
+              </IconButton>
+            )}
             <IconButton label="Rezepte" onClick={() => setRecipesOpen(true)}>
               <BookOpen size={19} />
             </IconButton>
@@ -123,9 +152,9 @@ export default function ShoppingList() {
         }
       />
 
-      {total > 0 && (
+      {allItems.length > 0 && (
         <div className="mx-5 mb-4 h-1.5 overflow-hidden rounded-full bg-line">
-          <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(done.length / total) * 100}%` }} />
+          <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(allDone / allItems.length) * 100}%` }} />
         </div>
       )}
 
@@ -202,7 +231,15 @@ export default function ShoppingList() {
         </div>
       )}
 
-      {total === 0 ? (
+      {filtering && (
+        <div className="mt-3">
+          <FilterBar filter={filter} count={open.length} unit={['Artikel', 'Artikel']} onEdit={() => setFilterOpen(true)} onClear={() => setSharedFilter(NO_FILTER)} />
+        </div>
+      )}
+
+      {filtering && total === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-muted">Keine Artikel für diesen Filter.</p>
+      ) : total === 0 ? (
         <EmptyState icon={ShoppingBasket} title="Deine Liste ist leer" text="Füge oben Produkte hinzu, tippe auf ein Rezept oder lade eine gespeicherte Liste." />
       ) : (
         <div className="mt-5 space-y-5 px-5">
@@ -216,7 +253,7 @@ export default function ShoppingList() {
           {compact && groups.length > 0 && (
             // Kompakt: gleiche Sortierung wie gruppiert (Supermarkt-Reihenfolge), aber ohne Überschriften
             <ul className="overflow-hidden rounded-3xl bg-surface">
-              {groups.flatMap((g) => g.items.map((i) => <Row key={i.id} item={i} icon={g.icon} tint={colors ? g.tint : undefined} />))}
+              {groups.flatMap((g) => g.items.map((i) => <Row key={i.id} item={i} icon={g.icon} tint={colors ? g.tint : undefined} goal={goalOf(i)} />))}
             </ul>
           )}
 
@@ -228,7 +265,7 @@ export default function ShoppingList() {
               </h2>
               <ul className="overflow-hidden rounded-3xl bg-surface">
                 {g.items.map((i) => (
-                  <Row key={i.id} item={i} tint={colors ? g.tint : undefined} />
+                  <Row key={i.id} item={i} tint={colors ? g.tint : undefined} goal={goalOf(i)} />
                 ))}
               </ul>
             </section>
@@ -317,19 +354,28 @@ export default function ShoppingList() {
       <RecipesSheet open={recipesOpen} onClose={() => setRecipesOpen(false)} />
       <TemplatesSheet open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <ProductsSheet open={productsOpen} onClose={() => setProductsOpen(false)} />
-      <PasteSheet open={pasteOpen} onClose={() => setPasteOpen(false)} />
-    </>
+      <PasteSheet open={pasteOpen} goal={presetGoal} onClose={() => setPasteOpen(false)} />
+      {filterOpen && <FilterSheet value={filter} onChange={setSharedFilter} onClose={() => setFilterOpen(false)} />}
+    </CategoriesContext.Provider>
   )
 }
 
 /** Eintrag der Liste; mit `icon` (kompakte Ansicht) steht die Kategorie als kleines Icon vor dem Namen. */
-function Row({ item, icon: Icon, tint }: { item: ListItem; icon?: LucideIcon; tint?: string }) {
+function Row({ item, icon: Icon, tint, goal }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: string }) {
   return (
     <li className={`group flex items-center gap-3 border-b pr-2 pl-4 last:border-0 ${tint ? `${tint} border-surface` : 'border-line/70'}`}>
       <button type="button" onClick={() => toggleItem(item)} className={`flex flex-1 items-center gap-3 py-2 text-left ${Icon ? 'min-h-12' : 'min-h-14'}`}>
         <CheckCircle checked={item.checked} />
         {Icon && <Icon size={16} className="shrink-0 text-brand" aria-hidden />}
-        <span className={`flex-1 text-[15px] transition ${item.checked ? 'text-muted line-through' : 'font-medium'}`}>{item.name}</span>
+        <span className={`flex-1 text-[15px] transition ${item.checked ? 'text-muted line-through' : 'font-medium'}`}>
+          {item.name}
+          {/* Für ein Ziel gekauft: bewusst nur ein kleines, blasses Symbol – die meisten Einkäufe haben kein Ziel */}
+          {goal && (
+            <span title={`Für: ${goal}`} aria-label={`Für das Ziel ${goal}`} className="ml-1.5 inline-block align-[-1px] text-muted/60">
+              <Target size={12} />
+            </span>
+          )}
+        </span>
         {item.quantity && (
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${item.checked ? 'text-muted' : tint ? 'bg-surface/70 text-ink/80' : 'bg-bg text-ink/80'}`}>
             {item.quantity}

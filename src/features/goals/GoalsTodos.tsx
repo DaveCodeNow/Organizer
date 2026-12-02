@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, Funnel, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
 import { db } from '../../lib/db'
 import { startOfWeek, today } from '../../lib/dates'
 import { IconButton, MenuItem, PageHeader, Segmented, Sheet, Switch } from '../../components/ui'
@@ -15,6 +15,7 @@ import { GoalInput } from './GoalInput'
 import { isPlanned } from './repeat'
 import { TodoTemplatesSheet } from './TodoTemplates'
 import { ImportSheet } from './ImportSheet'
+import { FilterSheet, NO_FILTER, isFiltering, setSharedFilter, useSharedFilter } from './goalLinks'
 
 const VIEWS = [
   { id: 'todos', label: 'To-dos' },
@@ -47,6 +48,11 @@ export default function GoalsTodos() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Filter nach Zielen/Kategorien – geteilt mit der Einkaufsliste, bewusst nicht gespeichert (Neustart = kein Filter)
+  const filter = useSharedFilter()
+  const setFilter = setSharedFilter
+  const [filterOpen, setFilterOpen] = useState(false)
+  const filtering = isFiltering(filter)
   const [report, setReport] = useState<string | null>(null)
   // Farbmodus (Kategorien farbig hinterlegt) – nur pro Gerät gemerkt
   const [colors, setColors] = useState(() => read('todos:colors') === '1')
@@ -78,9 +84,14 @@ export default function GoalsTodos() {
         action={
           <div className="flex gap-2">
             {view === 'todos' && (
-              <IconButton label="Vorlagen" onClick={() => setTemplatesOpen(true)}>
-                <ClipboardList size={19} />
-              </IconButton>
+              <>
+                <IconButton label={filtering ? 'Filter ändern' : 'Filtern'} tone={filtering ? 'brand' : 'plain'} onClick={() => setFilterOpen(true)}>
+                  <Funnel size={18} />
+                </IconButton>
+                <IconButton label="Vorlagen" onClick={() => setTemplatesOpen(true)}>
+                  <ClipboardList size={19} />
+                </IconButton>
+              </>
             )}
             <IconButton label="Kategorien verwalten" onClick={() => setManaging(true)}>
               <Shapes size={19} />
@@ -94,8 +105,20 @@ export default function GoalsTodos() {
       <div className="space-y-3 px-5 pb-2">
         <Segmented value={view} options={VIEWS} onChange={changeView} />
       </div>
-      {view === 'todos' && <Todos onReport={setReport} colors={colors} />}
-      {view === 'goals' && <Goals category={null} />}
+      {view === 'todos' && (
+        <Todos onReport={setReport} colors={colors} filter={filter} onEditFilter={() => setFilterOpen(true)} onClearFilter={() => setFilter(NO_FILTER)} />
+      )}
+      {view === 'goals' && (
+        <Goals
+          category={null}
+          // „3 offene To-dos“ am Ziel → To-do-Ansicht, gefiltert auf dieses Ziel
+          onShowTodos={(goal) => {
+            setFilter({ goals: [goal], cats: [] })
+            changeView('todos')
+          }}
+        />
+      )}
+      {filterOpen && <FilterSheet value={filter} onChange={setFilter} onClose={() => setFilterOpen(false)} />}
       {view === 'habits' && <Habits category={null} />}
       {templatesOpen && <TodoTemplatesSheet colors={colors} onClose={() => setTemplatesOpen(false)} />}
       {managing && <CategoryManager onClose={() => setManaging(false)} />}

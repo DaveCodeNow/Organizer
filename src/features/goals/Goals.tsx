@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronDown, Pencil, Plus, Target, Trophy, X } from 'lucide-react'
+import { ChevronDown, ListTodo, Pencil, Plus, ShoppingCart, Target, Trophy, X } from 'lucide-react'
 import { db, uid, type Goal, type SubGoal, newId } from '../../lib/db'
 import { formatDate } from '../../lib/dates'
+import { navigate } from '../../lib/nav'
 import { Button, CheckCircle, EmptyState, Field, SectionTitle, Sheet, fieldClass, inputClass } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
 import { toast } from '../../components/Toast'
@@ -14,8 +15,24 @@ type Draft = { id?: string; title: string; category?: string; note: string; targ
 
 const progress = (g: Pick<Goal, 'subgoals'>) => (g.subgoals.length ? g.subgoals.filter((s) => s.done).length / g.subgoals.length : 0)
 
-export function Goals({ category }: { category: string | null }) {
+export function Goals({ category, onShowTodos }: { category: string | null; onShowTodos?: (goal: string) => void }) {
   const all = useLiveQuery(() => db.goals.toArray(), [])
+  // Offene To-dos je Ziel (verknüpft über todo.goal)
+  const openTodos = useLiveQuery(async () => {
+    const counts = new Map<string, number>()
+    await db.todos.each((t) => {
+      if (t.goal && !t.done && !t.archived) counts.set(t.goal, (counts.get(t.goal) ?? 0) + 1)
+    })
+    return counts
+  }, [])
+  // Noch nicht gekaufte Artikel je Ziel
+  const openItems = useLiveQuery(async () => {
+    const counts = new Map<string, number>()
+    await db.listItems.each((i) => {
+      if (i.goal && !i.checked) counts.set(i.goal, (counts.get(i.goal) ?? 0) + 1)
+    })
+    return counts
+  }, [])
   const cats = useCategories()
   const [editing, setEditing] = useState<Draft | null>(null)
 
@@ -80,7 +97,7 @@ export function Goals({ category }: { category: string | null }) {
             )}
             <ul className="overflow-hidden rounded-3xl bg-surface">
               {group.items.map((g) => (
-                <GoalRow key={g.id} goal={g} onEdit={() => setEditing(toDraft(g))} />
+                <GoalRow key={g.id} goal={g} todos={openTodos?.get(g.id) ?? 0} items={openItems?.get(g.id) ?? 0} onShowTodos={onShowTodos && (() => onShowTodos(g.id))} onEdit={() => setEditing(toDraft(g))} />
               ))}
             </ul>
           </section>
@@ -117,7 +134,7 @@ export function Goals({ category }: { category: string | null }) {
 }
 
 // Kompakte Zeile: Haken = Ziel erreicht, Antippen des Titels klappt Unterziele, Notiz und Aktionen auf.
-function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
+function GoalRow({ goal, todos, items, onShowTodos, onEdit }: { goal: Goal; todos: number; items: number; onShowTodos?: () => void; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
@@ -174,6 +191,17 @@ function GoalRow({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
                 ))}
               </ul>
             </>
+          )}
+
+          {todos > 0 && onShowTodos && (
+            <button type="button" onClick={onShowTodos} className="-ml-2 flex h-10 items-center gap-1.5 rounded-full px-2 text-sm text-muted transition hover:text-ink">
+              <ListTodo size={15} className="text-brand" /> {todos} {todos === 1 ? 'offenes To-do' : 'offene To-dos'}
+            </button>
+          )}
+          {items > 0 && (
+            <button type="button" onClick={() => navigate('list')} className="-ml-2 flex h-10 items-center gap-1.5 rounded-full px-2 text-sm text-muted transition hover:text-ink">
+              <ShoppingCart size={15} className="text-brand" /> {items} {items === 1 ? 'Artikel' : 'Artikel'} auf der Einkaufsliste
+            </button>
           )}
 
           {goal.note && (
@@ -248,7 +276,13 @@ function GoalEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
 
   const remove = async () => {
     if (d.id && await confirmDialog(`Ziel „${d.title}“ löschen?`)) {
-      await db.goals.delete(d.id)
+      const id = d.id
+      // Verknüpfte To-dos bleiben, nur ohne Ziel
+      await db.transaction('rw', db.goals, db.todos, db.listItems, async () => {
+        await db.todos.filter((t) => t.goal === id).modify((t) => void delete t.goal)
+        await db.listItems.filter((i) => i.goal === id).modify((i) => void delete i.goal)
+        await db.goals.delete(id)
+      })
       onClose()
     }
   }

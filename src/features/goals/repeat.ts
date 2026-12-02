@@ -85,6 +85,8 @@ export async function toggleTodo(t: Todo) {
     due: nextDue(t.movedFrom ?? t.due, t.repeat, t.repeatDay),
     done: false,
     category: t.category,
+    goal: t.goal,
+    note: t.note,
     level: t.level,
     repeat: t.repeat,
     repeatDay: t.repeatDay,

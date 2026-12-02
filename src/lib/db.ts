@@ -10,6 +10,8 @@ export interface Ingredient {
 export interface ListItem extends Ingredient {
   id: string
   checked: boolean
+  /** ID eines Ziels, für das der Artikel gebraucht wird (aus dem To-do-Import) – in der Liste nur dezent markiert */
+  goal?: string
   createdAt: number
 }
 
@@ -92,6 +94,8 @@ export interface Todo {
   doneAt?: number
   /** ID einer GoalCategory */
   category?: string
+  /** ID eines Ziels, zu dem das To-do beiträgt (übergeordnet zur Kategorie, für den Filter) */
+  goal?: string
   /** Punkte-Stufe, beim Anlegen gewählt; leer = keine Punkte */
   level?: Level
   /** Freie Notiz zum To-do */
@@ -409,7 +413,7 @@ export async function seedProducts() {
 }
 
 /** Fügt Zutaten zur Einkaufsliste hinzu. Bereits vorhandene Produkte werden zusammengeführt statt doppelt angelegt. */
-export async function addToList(items: Array<Partial<Ingredient> & { name: string }>) {
+export async function addToList(items: Array<Partial<Ingredient> & { name: string; goal?: string }>) {
   await rememberProducts(items)
   // Die Kategorie des gemerkten Produkts hat Vorrang – sie kann von Hand korrigiert worden sein.
   const products = new Map((await db.products.bulkGet(items.map((i) => productId(i.name)))).flatMap((p) => (p ? [[p.id, p]] : [])))
@@ -425,14 +429,17 @@ export async function addToList(items: Array<Partial<Ingredient> & { name: strin
           match.checked || !match.quantity ? quantity || match.quantity
           : quantity && quantity !== match.quantity ? `${match.quantity} + ${quantity}`
           : match.quantity
-        await db.listItems.update(match.id, { checked: false, quantity: mergedQty })
-        Object.assign(match, { checked: false, quantity: mergedQty })
+        // Offener Eintrag: ein vorhandenes Ziel bleibt, sonst kommt das neue dazu. Schon im Wagen: neu gekauft, neues Ziel (oder keins).
+        const goal = match.checked ? raw.goal : match.goal ?? raw.goal
+        await db.listItems.update(match.id, { checked: false, quantity: mergedQty, goal })
+        Object.assign(match, { checked: false, quantity: mergedQty, goal })
       } else {
         const item = {
           id: newId(),
           name,
           quantity,
           category: products.get(productId(name))?.category ?? raw.category ?? guessCategory(name),
+          goal: raw.goal,
           checked: false,
           createdAt: Date.now(),
         }
