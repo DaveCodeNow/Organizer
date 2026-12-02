@@ -12,7 +12,7 @@ import { LevelDots, LevelPicker, ReviewCard, WeekProgress } from './PointsUI'
 import { toast } from '../../components/Toast'
 import { confirmDialog } from '../../components/Confirm'
 import { TimePicker } from '../../components/TimePicker'
-import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
+import { REPEATS, isPlanned, nextDueOf, repeatLabel, skipTodo, toggleTodo, visibleFrom } from './repeat'
 import { useCheckTodo } from './useCheckTodo'
 import { MoveBlock } from './MoveBlock'
 import { GapHint, GapsSheet } from './Gaps'
@@ -546,8 +546,19 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     onClose()
   }
 
+  // Offenes wiederkehrendes To-do: erst fragen, ob nur dieser Termin wegfällt oder die ganze Serie
+  const recurring = !!todo.id && !!todo.repeat && !!todo.due && !todo.done
+  const [askDelete, setAskDelete] = useState(false)
+  // „morgen“, „am Freitag“, „am 4. Jan.“
+  const nextWhen = recurring ? dayLabel(nextDueOf(todo as Todo)).replace(/^(Heute|Morgen)$/, (m) => m.toLowerCase()) : ''
   const remove = async () => {
+    if (recurring && !askDelete) return setAskDelete(true)
     if (todo.id) await db.todos.delete(todo.id)
+    onClose()
+  }
+  const skip = async () => {
+    await skipTodo(todo as Todo)
+    toast(`Übersprungen – nächster Termin ${nextWhen}`)
     onClose()
   }
 
@@ -680,16 +691,34 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
           </button>
         )}
 
-        <div className="flex gap-2 pt-1">
-          {todo.id && (
-            <Button variant="ghost" onClick={remove} className="text-warn">
-              Löschen
+        {askDelete ? (
+          <div className="space-y-2 rounded-3xl bg-bg p-4">
+            <p className="text-sm font-semibold">Wiederkehrendes To-do löschen?</p>
+            <p className="text-xs text-muted">
+              {todo.repeat && todo.due && repeatLabel(todo.repeat, todo.due)}. Beim Überspringen kommt der nächste Termin {nextWhen}, ohne dass dieser als erledigt zählt.
+            </p>
+            <Button variant="secondary" onClick={skip} className="w-full">
+              Nur diesen Termin überspringen
             </Button>
-          )}
-          <Button type="submit" disabled={!title.trim()} className="flex-1">
-            {todo.id ? 'Speichern' : 'Hinzufügen'}
-          </Button>
-        </div>
+            <Button variant="ghost" onClick={remove} className="w-full text-warn">
+              Serie beenden
+            </Button>
+            <Button variant="ghost" onClick={() => setAskDelete(false)} className="w-full">
+              Abbrechen
+            </Button>
+          </div>
+        ) : (
+          <div className="flex gap-2 pt-1">
+            {todo.id && (
+              <Button variant="ghost" onClick={remove} className="text-warn">
+                Löschen
+              </Button>
+            )}
+            <Button type="submit" disabled={!title.trim()} className="flex-1">
+              {todo.id ? 'Speichern' : 'Hinzufügen'}
+            </Button>
+          </div>
+        )}
         {/* Versehentlich abgehakt? Dezent unter den Buttons wieder öffnen (entfernt auch ein offenes Folge-To-do) */}
         {todo.id && todo.done && (
           <button

@@ -84,11 +84,35 @@ export async function toggleTodo(t: Todo) {
     await db.todos.update(t.id, { done: true, doneAt: Date.now() })
     return
   }
-  const next: Todo = {
+  const next = followUp(t)
+  await db.transaction('rw', db.todos, async () => {
+    await db.todos.add(next)
+    await db.todos.update(t.id, { done: true, doneAt: Date.now(), nextId: next.id })
+  })
+}
+
+/**
+ * Wiederkehrendes To-do einmal aussetzen: das nächste wird angelegt, dieses verschwindet – ohne als erledigt
+ * zu zählen (keine Punkte). Löschen dagegen beendet die Serie, weil nur das offene To-do ein Folge-To-do anlegt.
+ */
+export async function skipTodo(t: Todo) {
+  if (!t.repeat || !t.due) return
+  const next = followUp(t)
+  await db.transaction('rw', db.todos, async () => {
+    await db.todos.add(next)
+    await db.todos.delete(t.id)
+  })
+}
+
+/** Nächster Termin einer Serie (beim Abhaken oder Überspringen) */
+export const nextDueOf = (t: Todo) => nextDue(t.movedFrom ?? t.due!, t.repeat!, t.repeatDay)
+
+function followUp(t: Todo): Todo {
+  return {
     id: newId(),
     title: t.title,
     // Verschobene Termine bringen den Rhythmus nicht durcheinander: weiter ab dem ursprünglichen Tag
-    due: nextDue(t.movedFrom ?? t.due, t.repeat, t.repeatDay),
+    due: nextDueOf(t),
     done: false,
     category: t.category,
     goal: t.goal,
@@ -101,8 +125,4 @@ export async function toggleTodo(t: Todo) {
     end: t.seriesStart ? t.seriesEnd : t.end,
     createdAt: Date.now(),
   }
-  await db.transaction('rw', db.todos, async () => {
-    await db.todos.add(next)
-    await db.todos.update(t.id, { done: true, doneAt: Date.now(), nextId: next.id })
-  })
 }
