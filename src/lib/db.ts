@@ -90,6 +90,9 @@ export interface Todo {
   /** Optionale Uhrzeit „HH:MM“ (nur bei festem Tag), `end` nur zusammen mit `start` */
   start?: string
   end?: string
+  /** Wiederkehrend und für heute ohne Uhrzeit („Uhrzeiten für heute entfernen“): die Uhrzeit der Serie, die das Folge-To-do wieder bekommt */
+  seriesStart?: string
+  seriesEnd?: string
   done: boolean
   doneAt?: number
   /** ID einer GoalCategory */

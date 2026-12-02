@@ -96,8 +96,9 @@ export async function toggleTodo(t: Todo) {
     level: t.level,
     repeat: t.repeat,
     repeatDay: t.repeatDay,
-    start: t.start,
-    end: t.end,
+    // Wurde die Uhrzeit nur für diesen Tag entfernt, bekommt das Folge-To-do die der Serie zurück
+    start: t.seriesStart ?? t.start,
+    end: t.seriesStart ? t.seriesEnd : t.end,
     createdAt: Date.now(),
   }
   await db.transaction('rw', db.todos, async () => {

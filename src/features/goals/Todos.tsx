@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote, Target } from 'lucide-react'
+import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote, Target, TimerOff } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
@@ -10,6 +10,7 @@ import { CategoryPicker, categoryTints, createCategory, extractHashtag, findCate
 import { LEVEL_POINTS, levelInfo, nextLevel, pointsLabel, pointsOf, usePointsSettings, weekStats } from './points'
 import { LevelDots, LevelPicker, ReviewCard, WeekProgress } from './PointsUI'
 import { toast } from '../../components/Toast'
+import { confirmDialog } from '../../components/Confirm'
 import { TimePicker } from '../../components/TimePicker'
 import { REPEATS, isPlanned, repeatLabel, toggleTodo, visibleFrom } from './repeat'
 import { useCheckTodo } from './useCheckTodo'
@@ -81,6 +82,28 @@ export function Todos({
   const moveToToday = async (items: Todo[]) => {
     await db.todos.bulkUpdate(items.map((t) => ({ key: t.id, changes: { due: today(), fixed: true } })))
     toast(items.length === 1 ? 'Auf heute verschoben' : `${items.length} To-dos auf heute verschoben`)
+  }
+
+  /**
+   * Zeitplan für heute aufgeben: alle offenen To-dos von heute verlieren ihre Uhrzeit und stehen wieder als normale Liste.
+   * Wiederkehrende merken sich die Uhrzeit der Serie (`seriesStart`), damit das Folge-To-do sie wieder hat.
+   */
+  const clearTodayTimes = async (items: Todo[]) => {
+    const timed = items.filter((t) => t.start && !t.done)
+    if (!timed.length) return
+    const n = timed.length
+    if (!(await confirmDialog(`Uhrzeiten von ${n === 1 ? 'einem To-do' : `${n} To-dos`} für heute entfernen?`, 'Entfernen'))) return
+    await db.todos.bulkUpdate(
+      timed.map((t) => ({
+        key: t.id,
+        changes: {
+          start: undefined,
+          end: undefined,
+          ...(t.repeat && !t.seriesStart && { seriesStart: t.start, seriesEnd: t.end }),
+        },
+      })),
+    )
+    toast(n === 1 ? 'Uhrzeit entfernt' : `${n} Uhrzeiten entfernt`)
   }
 
   if (!todos || !visible) return null
@@ -190,6 +213,16 @@ export function Todos({
                         )
                       })}
                   </ul>
+                )}
+                {/* Zeitplan heute nicht eingehalten? Dezent unter dem Zeitplan: alle Uhrzeiten von heute auf einmal entfernen */}
+                {g.id === 'heute' && g.items.some((t) => t.start) && (
+                  <button
+                    type="button"
+                    onClick={() => clearTodayTimes(g.items)}
+                    className="-mt-1 mb-1 flex h-10 items-center gap-1.5 px-1 text-xs text-muted transition hover:text-ink"
+                  >
+                    <TimerOff size={14} /> Uhrzeiten für heute entfernen
+                  </button>
                 )}
                 {g.items.some((t) => !t.start) && (
                 <ul className="overflow-hidden rounded-3xl bg-surface">
@@ -505,7 +538,9 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const times = { start: timed ? start : undefined, end: timed && end && !endInvalid ? end : undefined }
     // Datum im Editor geändert = die Serie bewusst verlegt, der ursprüngliche Termin aus „Block verschieben“ gilt nicht mehr
     const moved = due === todo.due ? {} : { movedFrom: undefined }
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved }
+    // Uhrzeit im Editor geändert = gilt jetzt auch für die Serie; die gemerkte (nach „Uhrzeiten für heute entfernen“) verfällt
+    const series = (times.start ?? '') !== (todo.start ?? '') ? { seriesStart: undefined, seriesEnd: undefined } : {}
+    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved, ...series }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
