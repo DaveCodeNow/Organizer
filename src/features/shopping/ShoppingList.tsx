@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Bookmark, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ListPlus, Palette, Rows3, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bookmark, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ClipboardPaste, ListPlus, Palette, Rows3, type LucideIcon } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { addToList, clearChecked, clearList, db, deleteItem, migrateDrogerie, saveListAsTemplate, toggleItem, type ListItem, type Product, type Recipe } from '../../lib/db'
 import { likelyTypo } from '../../lib/products'
@@ -13,6 +13,7 @@ import { RecipesSheet } from './RecipesSheet'
 import { TemplatesSheet } from './TemplatesSheet'
 import { ProductsSheet } from './ProductsSheet'
 import { ProductSuggestions } from './ProductSuggestions'
+import { PasteSheet } from './PasteSheet'
 
 // Darstellung der Liste: nach Kategorien gruppiert (Überschriften) oder kompakt (eine Liste, Kategorie als Icon).
 // Bewusst nur lokal im Gerät gespeichert – bleibt über Neustart und Abmelden hinweg erhalten.
@@ -45,6 +46,7 @@ export default function ShoppingList() {
   const [recipesOpen, setRecipesOpen] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [productsOpen, setProductsOpen] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
   const [view, setView] = useState<ListView>(readView)
   const compact = view === 'compact'
   const [colors, setColors] = useState(readColors)
@@ -167,9 +169,15 @@ export default function ShoppingList() {
           ) : text.trim() ? (
             <ProductSuggestions query={text} onPick={(p, quantity) => add({ name: p.name, quantity, category: p.category })} />
           ) : (
-            <button type="button" onClick={() => setProductsOpen(true)} className="-ml-1 flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted transition hover:text-ink">
-              <ListPlus size={16} /> Aus Produkten wählen
-            </button>
+            <div className="-ml-1 flex flex-wrap gap-x-2">
+              <button type="button" onClick={() => setProductsOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted transition hover:text-ink">
+                <ListPlus size={16} /> Aus Produkten wählen
+              </button>
+              {/* Ganze Listen auf einmal, z. B. Zutaten aus einem Rezept */}
+              <button type="button" onClick={() => setPasteOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted transition hover:text-ink">
+                <ClipboardPaste size={16} /> Liste einfügen
+              </button>
+            </div>
           )}
         </div>
       </form>
@@ -309,6 +317,7 @@ export default function ShoppingList() {
       <RecipesSheet open={recipesOpen} onClose={() => setRecipesOpen(false)} />
       <TemplatesSheet open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <ProductsSheet open={productsOpen} onClose={() => setProductsOpen(false)} />
+      <PasteSheet open={pasteOpen} onClose={() => setPasteOpen(false)} />
     </>
   )
 }
