@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartNoAxesColumn, ClipboardList, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
 import { db } from '../../lib/db'
 import { startOfWeek, today } from '../../lib/dates'
 import { IconButton, MenuItem, PageHeader, Segmented, Sheet, Switch } from '../../components/ui'
@@ -14,6 +14,7 @@ import { LEVELS, LEVEL_POINTS, updatePointsSettings, usePointsSettings } from '.
 import { GoalInput } from './GoalInput'
 import { isPlanned } from './repeat'
 import { TodoTemplatesSheet } from './TodoTemplates'
+import { ImportSheet } from './ImportSheet'
 
 const VIEWS = [
   { id: 'todos', label: 'To-dos' },
@@ -45,6 +46,7 @@ export default function GoalsTodos() {
   const [managing, setManaging] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [report, setReport] = useState<string | null>(null)
   // Farbmodus (Kategorien farbig hinterlegt) – nur pro Gerät gemerkt
   const [colors, setColors] = useState(() => read('todos:colors') === '1')
@@ -97,6 +99,7 @@ export default function GoalsTodos() {
       {view === 'habits' && <Habits category={null} />}
       {templatesOpen && <TodoTemplatesSheet colors={colors} onClose={() => setTemplatesOpen(false)} />}
       {managing && <CategoryManager onClose={() => setManaging(false)} />}
+      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} />}
       <ReportSheet week={report} onClose={() => setReport(null)} />
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title="Ziele & To-dos">
@@ -129,6 +132,14 @@ export default function GoalsTodos() {
             </span>
             <Switch on={points.enabled} />
           </button>
+          <MenuItem
+            icon={<ClipboardPaste size={20} />}
+            label="To-dos und Ziele importieren"
+            onClick={() => {
+              setMenuOpen(false)
+              setImportOpen(true)
+            }}
+          />
           {points.enabled && (
             <>
               <div className="flex items-center gap-3 px-4 py-2">
