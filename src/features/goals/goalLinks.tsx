@@ -56,6 +56,23 @@ function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => voi
   )
 }
 
+/** Symbol der Kategorie des Ziels – die Zielscheibe steht einmal in der Überschrift, nicht an jedem Ziel */
+function GoalSymbol({ goal }: { goal: Goal }) {
+  const emoji = useCategories().find((c) => c.id === goal.category)?.emoji
+  return emoji ? <SymbolIcon value={emoji} size={14} className="shrink-0 text-brand" /> : null
+}
+
+/** Überschrift für die Ziel-Auswahl, mit der Zielscheibe für alle */
+export function GoalsHeading({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-sm font-semibold">
+      <Target size={15} className="shrink-0 text-brand" />
+      {children}
+      {trailing && <span className="ml-auto font-normal text-muted">{trailing}</span>}
+    </span>
+  )
+}
+
 /** Ziel-Auswahl im To-do-Sheet: „Kein Ziel“ + offene Ziele (ein erreichtes bleibt sichtbar, wenn es gerade gewählt ist). */
 export function GoalPicker({ value, onChange }: { value: string | undefined; onChange: (goal: Goal | undefined) => void }) {
   const goals = useLiveQuery(() => db.goals.filter((g) => !g.done || g.id === value).sortBy('createdAt'), [value])
@@ -67,7 +84,7 @@ export function GoalPicker({ value, onChange }: { value: string | undefined; onC
       </ToggleChip>
       {goals.map((g) => (
         <ToggleChip key={g.id} on={g.id === value} onClick={() => onChange(g)}>
-          <Target size={14} className="shrink-0 text-brand" />
+          <GoalSymbol goal={g} />
           <span className="truncate">{g.title}</span>
         </ToggleChip>
       ))}
@@ -86,12 +103,12 @@ export function FilterSheet({ value, onChange, onClose }: { value: TodoFilter; o
       <div className="space-y-5 pt-1 pb-2">
         <p className="text-sm text-muted">Nur zeigen, was zu einem der gewählten Ziele oder Kategorien gehört. Gilt für To-dos und Einkaufsliste.</p>
         <div className="space-y-2">
-          <span className="block text-sm font-semibold">Ziele</span>
+          <GoalsHeading>Ziele</GoalsHeading>
           {goals?.length ? (
             <div className="flex flex-wrap gap-2">
               {goals.map((g) => (
                 <ToggleChip key={g.id} on={value.goals.includes(g.id)} onClick={() => onChange({ ...value, goals: flip(value.goals, g.id) })}>
-                  <Target size={14} className="shrink-0 text-brand" />
+                  <GoalSymbol goal={g} />
                   <span className="truncate">{g.title}</span>
                 </ToggleChip>
               ))}

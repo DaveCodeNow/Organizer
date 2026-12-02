@@ -16,7 +16,7 @@ import { useCheckTodo } from './useCheckTodo'
 import { MoveBlock } from './MoveBlock'
 import { GapHint, GapsSheet } from './Gaps'
 import { DayNoteText, NoteButton, NoteSheet, saveDayNote, useDayNote } from './Notes'
-import { FilterBar, GoalPicker, isFiltering, matchesFilter, NO_FILTER, type TodoFilter } from './goalLinks'
+import { FilterBar, GoalPicker, GoalsHeading, isFiltering, matchesFilter, NO_FILTER, type TodoFilter } from './goalLinks'
 
 
 export function Todos({
@@ -602,9 +602,9 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
         </div>
 
         <div>
-          <span className="mb-1.5 flex items-center justify-between text-sm font-semibold">
-            Ziel <span className="font-normal text-muted">optional</span>
-          </span>
+          <div className="mb-1.5">
+            <GoalsHeading trailing="optional">Ziel</GoalsHeading>
+          </div>
           <GoalPicker
             value={goal}
             onChange={(g) => {

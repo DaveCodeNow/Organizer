@@ -50,7 +50,11 @@ export default function ShoppingList() {
   const recipes = useLiveQuery(() => db.recipes.orderBy('name').toArray(), [])
   // Titel der Ziele, für die dezente Markierung an Artikeln mit Ziel
   const goals = useLiveQuery(async () => new Map((await db.goals.toArray()).map((g) => [g.id, g])), [])
-  const goalOf = (i: ListItem) => (i.goal ? goals?.get(i.goal)?.title : undefined)
+  /** Ziel eines Artikels: Titel + Symbol seiner Kategorie (für die dezente Markierung) */
+  const goalOf = (i: ListItem) => {
+    const g = i.goal ? goals?.get(i.goal) : undefined
+    return g && { title: g.title, emoji: goalCats.find((c) => c.id === g.category)?.emoji }
+  }
   const items = useMemo(() => {
     if (!filtering || !allItems) return allItems
     return allItems.filter((i) => {
@@ -361,7 +365,7 @@ export default function ShoppingList() {
 }
 
 /** Eintrag der Liste; mit `icon` (kompakte Ansicht) steht die Kategorie als kleines Icon vor dem Namen. */
-function Row({ item, icon: Icon, tint, goal }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: string }) {
+function Row({ item, icon: Icon, tint, goal }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: { title: string; emoji?: string } }) {
   return (
     <li className={`group flex items-center gap-3 border-b pr-2 pl-4 last:border-0 ${tint ? `${tint} border-surface` : 'border-line/70'}`}>
       <button type="button" onClick={() => toggleItem(item)} className={`flex flex-1 items-center gap-3 py-2 text-left ${Icon ? 'min-h-12' : 'min-h-14'}`}>
@@ -369,10 +373,10 @@ function Row({ item, icon: Icon, tint, goal }: { item: ListItem; icon?: LucideIc
         {Icon && <Icon size={16} className="shrink-0 text-brand" aria-hidden />}
         <span className={`flex-1 text-[15px] transition ${item.checked ? 'text-muted line-through' : 'font-medium'}`}>
           {item.name}
-          {/* Für ein Ziel gekauft: bewusst nur ein kleines, blasses Symbol – die meisten Einkäufe haben kein Ziel */}
+          {/* Für ein Ziel gekauft: bewusst nur ein kleines, blasses Symbol – das der Kategorie des Ziels (Zielscheibe nur, wenn es keine hat) */}
           {goal && (
-            <span title={`Für: ${goal}`} aria-label={`Für das Ziel ${goal}`} className="ml-1.5 inline-block align-[-1px] text-muted/60">
-              <Target size={12} />
+            <span title={`Für: ${goal.title}`} aria-label={`Für das Ziel ${goal.title}`} className="ml-1.5 inline-block align-[-1px] text-muted/60">
+              {goal.emoji ? <SymbolIcon value={goal.emoji} size={12} /> : <Target size={12} />}
             </span>
           )}
         </span>
