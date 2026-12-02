@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, Funnel, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
 import { db } from '../../lib/db'
@@ -15,7 +15,7 @@ import { GoalInput } from './GoalInput'
 import { isPlanned } from './repeat'
 import { TodoTemplatesSheet } from './TodoTemplates'
 import { ImportSheet } from './ImportSheet'
-import { FilterSheet, NO_FILTER, isFiltering, setSharedFilter, useSharedFilter } from './goalLinks'
+import { FilterSheet, NO_FILTER, applyGoalCategories, isFiltering, setSharedFilter, useSharedFilter } from './goalLinks'
 
 const VIEWS = [
   { id: 'todos', label: 'To-dos' },
@@ -62,6 +62,10 @@ export default function GoalsTodos() {
   }
   const points = usePointsSettings()
   const cats = useCategoriesQuery()
+  // Verknüpfte To-dos ohne Kategorie bekommen die ihres Ziels (auch nachträglich für ältere Einträge)
+  useEffect(() => {
+    void applyGoalCategories()
+  }, [])
 
   const t = today()
   const subtitle = useLiveQuery(async () => {

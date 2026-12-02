@@ -11,6 +11,30 @@ import { useCategories } from './categories'
  * Ziele stehen über den Kategorien: ein To-do hat höchstens ein Ziel und höchstens eine Kategorie.
  */
 
+/**
+ * Verknüpfte To-dos ohne Kategorie bekommen die Kategorie ihres Ziels. Läuft beim Öffnen von „Ziele & To-dos“
+ * (holt z. B. ältere Importe nach) – über normale Transaktionen, damit der Sync die Änderung mitbekommt.
+ */
+export async function applyGoalCategories() {
+  const cats = new Map((await db.goals.toArray()).flatMap((g) => (g.category ? [[g.id, g.category] as const] : [])))
+  if (!cats.size) return
+  await db.todos.filter((t) => !t.category && !!t.goal && cats.has(t.goal)).modify((t) => {
+    t.category = cats.get(t.goal!)
+  })
+}
+
+/**
+ * Kategorie eines Ziels geändert: verknüpfte To-dos ziehen mit – außer denen, die bewusst eine andere Kategorie haben
+ * (weder keine noch die bisherige des Ziels).
+ */
+export async function moveGoalCategory(goal: string, from: string | undefined, to: string | undefined) {
+  if (from === to) return
+  await db.todos.filter((t) => t.goal === goal && (!t.category || t.category === from)).modify((t) => {
+    if (to) t.category = to
+    else delete t.category
+  })
+}
+
 /** Offene Ziele, nach Anlage sortiert */
 export const useActiveGoals = () => useLiveQuery(() => db.goals.filter((g) => !g.done).sortBy('createdAt'), [])
 

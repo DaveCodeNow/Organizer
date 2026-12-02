@@ -9,6 +9,7 @@ import { confirmDialog } from '../../components/Confirm'
 import { toast } from '../../components/Toast'
 import { CategoryPicker, CategoryTag, categoryLabel, findCategory, useCategories } from './categories'
 import { NoteButton, NoteSheet } from './Notes'
+import { moveGoalCategory } from './goalLinks'
 
 // Ziele haben kein eigenes Symbol – Symbole gehören zu den Kategorien (sichtbar in den Gruppen-Überschriften).
 type Draft = { id?: string; title: string; category?: string; note: string; targetDate: string; subgoals: SubGoal[]; done: boolean }
@@ -269,8 +270,11 @@ function GoalEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
       subgoals: d.subgoals.filter((s) => s.title.trim()),
       done: d.done,
     }
-    if (d.id) await db.goals.update(d.id, data)
-    else await db.goals.add({ ...data, id: newId(), createdAt: Date.now() } as Goal)
+    if (d.id) {
+      await db.goals.update(d.id, data)
+      // Verknüpfte To-dos übernehmen die neue Kategorie des Ziels
+      await moveGoalCategory(d.id, draft.category, d.category)
+    } else await db.goals.add({ ...data, id: newId(), createdAt: Date.now() } as Goal)
     onClose()
   }
 

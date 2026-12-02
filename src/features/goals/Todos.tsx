@@ -609,8 +609,8 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
             value={goal}
             onChange={(g) => {
               setGoal(g?.id)
-              // Kategorie des Ziels übernehmen, solange noch keine gewählt ist
-              if (g?.category && !category) setCategory(g.category)
+              // Die Kategorie des Ziels wird die des To-dos (lässt sich danach noch ändern)
+              if (g?.category) setCategory(g.category)
             }}
           />
         </div>
