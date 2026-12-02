@@ -171,6 +171,8 @@ export interface GoalCategory {
   emoji?: string
   /** Punkteziel pro Woche */
   weeklyGoal?: number
+  /** Eigene Reihenfolge (auf der Ziele-Seite verschoben); ohne Wert alphabetisch dahinter */
+  order?: number
   createdAt: number
 }
 
@@ -209,6 +211,8 @@ export interface Goal {
   targetDate?: string
   subgoals: SubGoal[]
   done: boolean
+  /** Eigene Reihenfolge innerhalb der Kategorie (verschoben); ohne Wert nach Zieldatum dahinter */
+  order?: number
   /** Veraltet (bis DB v4), in v5 zu `category` migriert */
   tags?: string[]
   createdAt: number

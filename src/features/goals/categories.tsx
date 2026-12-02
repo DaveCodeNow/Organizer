@@ -49,14 +49,16 @@ export function SymbolButton({ value, active, label, onClick }: { value?: string
 
 // ---------- Daten ----------
 
-/** Alle Kategorien alphabetisch, mit Anzahl der Einträge. */
+/** Alle Kategorien in eigener Reihenfolge (auf der Ziele-Seite verschoben), sonst alphabetisch, mit Anzahl der Einträge. */
 export function useCategoriesQuery() {
   return useLiveQuery(
     async () => {
       const [cats, goals, todos, habits] = await Promise.all([db.goalCategories.toArray(), db.goals.toArray(), db.todos.toArray(), db.habits.toArray()])
       const count = new Map<string, number>()
       for (const x of [...goals, ...todos.filter((t) => !t.archived), ...habits]) if (x.category) count.set(x.category, (count.get(x.category) ?? 0) + 1)
-      return cats.map((c) => ({ ...c, count: count.get(c.id) ?? 0 })).sort((a, b) => a.name.localeCompare(b.name, 'de'))
+      return cats
+        .map((c) => ({ ...c, count: count.get(c.id) ?? 0 }))
+        .sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name, 'de'))
     },
     [],
     [] as CategoryInfo[],

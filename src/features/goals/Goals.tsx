@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronDown, ListTodo, Pencil, Plus, ShoppingCart, Target, Trophy, X } from 'lucide-react'
 import { db, uid, type Goal, type SubGoal, newId } from '../../lib/db'
 import { formatDate } from '../../lib/dates'
+import { useSortable } from '../../lib/useSortable'
 import { navigate } from '../../lib/nav'
 import { Button, CheckCircle, EmptyState, Field, SectionTitle, Sheet, fieldClass, inputClass } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
 import { toast } from '../../components/Toast'
-import { CategoryPicker, CategoryTag, categoryLabel, findCategory, useCategories } from './categories'
+import { CategoryPicker, CategoryTag, categoryLabel, findCategory, useCategories, type CategoryInfo } from './categories'
 import { NoteButton, NoteSheet } from './Notes'
 import { moveGoalCategory } from './goalLinks'
 
@@ -59,7 +60,10 @@ export function Goals({ category, onShowTodos }: { category: string | null; onSh
   })
 
   const goals = all.filter((g) => !category || g.category === category)
-  const active = goals.filter((g) => !g.done).sort((a, b) => (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.createdAt - b.createdAt)
+  // Eigene Reihenfolge (verschoben) zuerst, sonst nach Zieldatum
+  const active = goals
+    .filter((g) => !g.done)
+    .sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.createdAt - b.createdAt)
   const reached = goals.filter((g) => g.done)
 
   // Nach Kategorie gruppieren; Ziele ohne (oder mit gelöschter) Kategorie kommen ans Ende.
@@ -88,21 +92,14 @@ export function Goals({ category, onShowTodos }: { category: string | null; onSh
           />
         )}
 
-        {groups.map((group) => (
-          <section key={group.key}>
-            {showHeadings && (
-              <SectionTitle>
-                {group.label}
-                <span className="font-sans text-sm font-normal text-muted">{group.items.length}</span>
-              </SectionTitle>
-            )}
-            <ul className="overflow-hidden rounded-3xl bg-surface">
-              {group.items.map((g) => (
-                <GoalRow key={g.id} goal={g} todos={openTodos?.get(g.id) ?? 0} items={openItems?.get(g.id) ?? 0} onShowTodos={onShowTodos && (() => onShowTodos(g.id))} onEdit={() => setEditing(toDraft(g))} />
-              ))}
-            </ul>
-          </section>
-        ))}
+        <GoalSections
+          groups={groups}
+          showHeadings={showHeadings}
+          cats={cats}
+          row={(g, sort) => (
+            <GoalRow key={g.id} goal={g} sort={sort} todos={openTodos?.get(g.id) ?? 0} items={openItems?.get(g.id) ?? 0} onShowTodos={onShowTodos && (() => onShowTodos(g.id))} onEdit={() => setEditing(toDraft(g))} />
+          )}
+        />
 
         {reached.length > 0 && (
           <section>
@@ -134,8 +131,83 @@ export function Goals({ category, onShowTodos }: { category: string | null; onSh
   )
 }
 
+type Group = { key: string; label: ReactNode; items: Goal[] }
+/** Props zum Verschieben einer Zeile (aus useSortable: ref + Anfasser) */
+type SortProps = ReturnType<ReturnType<typeof useSortable<string>>['bind']>
+
+// Unterdrückt Textauswahl und iOS-Kontextmenü beim langen Drücken – optisch unverändert
+const NO_SELECT = 'select-none [-webkit-touch-callout:none]'
+
+/**
+ * Kategorie-Blöcke der Ziele. Lang drücken auf eine Überschrift verschiebt den ganzen Block, auf ein Ziel das Ziel
+ * innerhalb seiner Kategorie; die anderen rutschen live zur Seite. „Ohne Kategorie“ bleibt immer am Ende.
+ */
+function GoalSections({ groups, showHeadings, cats, row }: { groups: Group[]; showHeadings: boolean; cats: CategoryInfo[]; row: (g: Goal, sort: SortProps) => ReactNode }) {
+  const catGroups = groups.filter((g) => g.key !== 'ohne')
+  const loose = groups.find((g) => g.key === 'ohne')
+  // Neue Reihenfolge der sichtbaren Kategorien in die ganze Liste einsetzen (Kategorien ohne offene Ziele behalten ihren Platz)
+  const saveCatOrder = (visible: string[]) => {
+    const all = cats.map((c) => c.id)
+    const slots = all.map((id, i) => (visible.includes(id) ? i : -1)).filter((i) => i >= 0)
+    const next = [...all]
+    slots.forEach((slot, n) => (next[slot] = visible[n]))
+    void db.goalCategories.bulkUpdate(next.map((id, i) => ({ key: id, changes: { order: i } })))
+  }
+  const sections = useSortable(
+    catGroups.map((g) => g.key),
+    saveCatOrder,
+    'var(--color-bg)',
+  )
+  const byKey = new Map(groups.map((g) => [g.key, g]))
+
+  return (
+    <>
+      {catGroups.length > 0 && (
+        <div className="space-y-5">
+          {sections.order.map((key) => {
+            const group = byKey.get(key)!
+            return <GoalSection key={key} group={group} heading={showHeadings} sectionRef={sections.item(key)} handle={showHeadings ? sections.handle(key) : undefined} row={row} />
+          })}
+        </div>
+      )}
+      {loose && <GoalSection group={loose} heading={showHeadings} row={row} />}
+    </>
+  )
+}
+
+function GoalSection({
+  group,
+  heading,
+  sectionRef,
+  handle,
+  row,
+}: {
+  group: Group
+  heading: boolean
+  sectionRef?: (el: HTMLElement | null) => void
+  handle?: Omit<SortProps, 'ref'>
+  row: (g: Goal, sort: SortProps) => ReactNode
+}) {
+  const ids = group.items.map((g) => g.id)
+  const goals = useSortable(ids, (next) => void db.goals.bulkUpdate(next.map((id, i) => ({ key: id, changes: { order: i } }))))
+  const byId = new Map(group.items.map((g) => [g.id, g]))
+  return (
+    <section ref={sectionRef}>
+      {heading && (
+        <div {...handle} className={NO_SELECT}>
+          <SectionTitle>
+            {group.label}
+            <span className="font-sans text-sm font-normal text-muted">{group.items.length}</span>
+          </SectionTitle>
+        </div>
+      )}
+      <ul className="overflow-hidden rounded-3xl bg-surface">{goals.order.map((id) => row(byId.get(id)!, goals.bind(id)))}</ul>
+    </section>
+  )
+}
+
 // Kompakte Zeile: Haken = Ziel erreicht, Antippen des Titels klappt Unterziele, Notiz und Aktionen auf.
-function GoalRow({ goal, todos, items, onShowTodos, onEdit }: { goal: Goal; todos: number; items: number; onShowTodos?: () => void; onEdit: () => void }) {
+function GoalRow({ goal, sort, todos, items, onShowTodos, onEdit }: { goal: Goal; sort?: SortProps; todos: number; items: number; onShowTodos?: () => void; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
@@ -160,7 +232,7 @@ function GoalRow({ goal, todos, items, onShowTodos, onEdit }: { goal: Goal; todo
   const meta = [goal.subgoals.length > 0 && `${doneCount}/${goal.subgoals.length}`, goal.targetDate && `bis ${formatDate(goal.targetDate)}`].filter(Boolean).join(' · ')
 
   return (
-    <li className="border-b border-line/70 last:border-0">
+    <li {...sort} className={`border-b border-line/70 last:border-0 ${NO_SELECT}`}>
       <div className="flex items-center pr-2">
         <button type="button" aria-label={`${goal.title} als erreicht markieren`} onClick={complete} className="grid min-h-12 w-12 shrink-0 place-items-center">
           <CheckCircle checked={false} />
