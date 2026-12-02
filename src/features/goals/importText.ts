@@ -69,9 +69,18 @@ const WEEKDAYS = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'fr
 const LEVELS: Record<string, Level> = { leicht: 'leicht', mittel: 'mittel', wichtig: 'wichtig' }
 
 const REPEATS: Record<string, Repeat> = {
+  täglich: 'tag',
+  taeglich: 'tag',
+  'jeden tag': 'tag',
   wöchentlich: 'woche',
   woechentlich: 'woche',
   'jede woche': 'woche',
+  'alle 2 wochen': 'zweiwochen',
+  'alle zwei wochen': 'zweiwochen',
+  zweiwöchentlich: 'zweiwochen',
+  zweiwoechentlich: 'zweiwochen',
+  '14-tägig': 'zweiwochen',
+  '14-taegig': 'zweiwochen',
   monatlich: 'monat',
   'jeden monat': 'monat',
   vierteljährlich: 'quartal',

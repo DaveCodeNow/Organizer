@@ -143,7 +143,7 @@ export interface DayNote {
 /** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
 export type Level = 'leicht' | 'mittel' | 'wichtig'
 
-export type Repeat = 'woche' | 'monat' | 'quartal' | 'halbjahr' | 'jahr'
+export type Repeat = 'tag' | 'woche' | 'zweiwochen' | 'monat' | 'quartal' | 'halbjahr' | 'jahr'
 
 export type HabitFrequency = 'daily' | 'weekly'
 

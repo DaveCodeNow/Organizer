@@ -8,7 +8,9 @@ import { addDays, fromISO, toISO, today } from '../../lib/dates'
 
 /** `lead` = so viele Tage vor dem Termin erscheint das To-do in der Liste (vorher unter „Geplant“). */
 export const REPEATS: ReadonlyArray<{ id: Repeat; label: string; months: number; lead: number }> = [
+  { id: 'tag', label: 'Täglich', months: 0, lead: Infinity },
   { id: 'woche', label: 'Wöchentlich', months: 0, lead: Infinity },
+  { id: 'zweiwochen', label: 'Alle 2 Wochen', months: 0, lead: Infinity },
   { id: 'monat', label: 'Monatlich', months: 1, lead: 7 },
   { id: 'quartal', label: 'Vierteljährlich', months: 3, lead: 14 },
   { id: 'halbjahr', label: 'Halbjährlich', months: 6, lead: 14 },
@@ -37,19 +39,23 @@ function addMonths(iso: string, months: number, day: number) {
 /** Nächster Termin nach `due`, der in der Zukunft liegt (verpasste Termine werden übersprungen). */
 export function nextDue(due: string, repeat: Repeat, day = fromISO(due).getDate()) {
   const months = REPEATS.find((r) => r.id === repeat)!.months
-  const step = (iso: string) => (months ? addMonths(iso, months, day) : addDays(iso, 7))
+  const step = (iso: string) => (months ? addMonths(iso, months, day) : addDays(iso, repeat === 'tag' ? 1 : repeat === 'zweiwochen' ? 14 : 7))
   let next = step(due)
   const t = today()
   while (next <= t) next = step(next)
   return next
 }
 
-/** „Jeden Montag“, „Jeden Monat am 3.“, „Alle 3 Monate am 3.“, „Jedes Jahr am 3. Dezember“ */
+/** „Jeden Tag“, „Jeden Montag“, „Jeden Monat am 3.“, „Alle 3 Monate am 3.“, „Jedes Jahr am 3. Dezember“ */
 export function repeatLabel(repeat: Repeat, due: string) {
   const d = fromISO(due)
   switch (repeat) {
+    case 'tag':
+      return 'Jeden Tag'
     case 'woche':
       return `Jeden ${d.toLocaleDateString('de-DE', { weekday: 'long' })}`
+    case 'zweiwochen':
+      return `Alle 2 Wochen am ${d.toLocaleDateString('de-DE', { weekday: 'long' })}`
     case 'monat':
       return `Jeden Monat am ${d.getDate()}.`
     case 'quartal':

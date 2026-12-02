@@ -251,7 +251,7 @@ const RULES: Array<[string, string]> = [
   ['diese Woche, nächste Woche, diesen Monat, dieses Jahr, bis 15.12.', 'Zeitraum'],
   ['10:00, 9 Uhr, 9–11, 14:30-16:00', 'Uhrzeit (ohne Tag: heute)'],
   ['leicht, mittel, wichtig', 'Punkte-Stufe'],
-  ['wöchentlich, monatlich, vierteljährlich, halbjährlich, jährlich', 'Wiederholung'],
+  ['täglich, wöchentlich, alle 2 Wochen, monatlich, vierteljährlich, halbjährlich, jährlich', 'Wiederholung'],
   ['#Kategorie im Titel', 'Kategorie nur für diese Zeile'],
 ]
 

@@ -46,7 +46,7 @@ Jede Angabe steht hinter dem Titel nach ` · `, je Art höchstens eine.
 | Ohne Termin | `ohne Termin` oder keine Datumsangabe | Gruppe „Ohne Termin“ |
 | Uhrzeit | `10:00`, `9 Uhr`, `9–11`, `14:30-16:00`, `9:30-11 Uhr` | Beginn bzw. Zeitfenster. Nur mit festem Tag, ohne Tag gilt heute. Bei einer Frist (`bis …`) wird die Uhrzeit verworfen. |
 | Punkte-Stufe | `leicht`, `mittel`, `wichtig` | 1, 2 oder 3 Punkte |
-| Wiederholung | `wöchentlich`, `monatlich`, `vierteljährlich`, `halbjährlich`, `jährlich` | Wiederkehrend ab dem Termin, ohne Tag ab heute |
+| Wiederholung | `täglich`, `wöchentlich`, `alle 2 Wochen`, `monatlich`, `vierteljährlich`, `halbjährlich`, `jährlich` | Wiederkehrend ab dem Termin, ohne Tag ab heute |
 | Kategorie nur für diese Zeile | `#Name` im Titel (ohne Leerzeichen im Namen) | Gilt statt der `#`-Überschrift für dieses To-do |
 
 Alles andere bleibt im Titel stehen und wird in der Vorschau als „nicht erkannt“ markiert.
