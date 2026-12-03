@@ -14,6 +14,7 @@ import { TemplatesSheet } from './TemplatesSheet'
 import { ProductsSheet } from './ProductsSheet'
 import { ProductSuggestions } from './ProductSuggestions'
 import { PasteSheet } from './PasteSheet'
+import { CategorySheet, useLongPress } from './CategorySheet'
 import { CategoriesContext, useCategoriesQuery } from '../goals/categories'
 import { FilterBar, FilterSheet, NO_FILTER, isFiltering, setSharedFilter, useSharedFilter } from '../goals/goalLinks'
 
@@ -70,6 +71,8 @@ export default function ShoppingList() {
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [productsOpen, setProductsOpen] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)
+  // Langes Drücken auf einen Eintrag: Kategorie ändern
+  const [recat, setRecat] = useState<ListItem | null>(null)
   const [view, setView] = useState<ListView>(readView)
   const compact = view === 'compact'
   const [colors, setColors] = useState(readColors)
@@ -257,7 +260,7 @@ export default function ShoppingList() {
           {compact && groups.length > 0 && (
             // Kompakt: gleiche Sortierung wie gruppiert (Supermarkt-Reihenfolge), aber ohne Überschriften
             <ul className="overflow-hidden rounded-3xl bg-surface">
-              {groups.flatMap((g) => g.items.map((i) => <Row key={i.id} item={i} icon={g.icon} tint={colors ? g.tint : undefined} goal={goalOf(i)} />))}
+              {groups.flatMap((g) => g.items.map((i) => <Row key={i.id} item={i} icon={g.icon} tint={colors ? g.tint : undefined} goal={goalOf(i)} onLongPress={() => setRecat(i)} />))}
             </ul>
           )}
 
@@ -269,7 +272,7 @@ export default function ShoppingList() {
               </h2>
               <ul className="overflow-hidden rounded-3xl bg-surface">
                 {g.items.map((i) => (
-                  <Row key={i.id} item={i} tint={colors ? g.tint : undefined} goal={goalOf(i)} />
+                  <Row key={i.id} item={i} tint={colors ? g.tint : undefined} goal={goalOf(i)} onLongPress={() => setRecat(i)} />
                 ))}
               </ul>
             </section>
@@ -285,7 +288,7 @@ export default function ShoppingList() {
               </div>
               <ul className="overflow-hidden rounded-3xl bg-surface/60">
                 {done.map((i) => (
-                  <Row key={i.id} item={i} />
+                  <Row key={i.id} item={i} onLongPress={() => setRecat(i)} />
                 ))}
               </ul>
             </section>
@@ -358,17 +361,27 @@ export default function ShoppingList() {
       <RecipesSheet open={recipesOpen} onClose={() => setRecipesOpen(false)} />
       <TemplatesSheet open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <ProductsSheet open={productsOpen} onClose={() => setProductsOpen(false)} />
+      {recat && <CategorySheet name={recat.name} category={recat.category} onClose={() => setRecat(null)} />}
       <PasteSheet open={pasteOpen} goal={presetGoal} onClose={() => setPasteOpen(false)} />
       {filterOpen && <FilterSheet value={filter} onChange={setSharedFilter} onClose={() => setFilterOpen(false)} />}
     </CategoriesContext.Provider>
   )
 }
 
-/** Eintrag der Liste; mit `icon` (kompakte Ansicht) steht die Kategorie als kleines Icon vor dem Namen. */
-function Row({ item, icon: Icon, tint, goal }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: { title: string; emoji?: string } }) {
+/**
+ * Eintrag der Liste; mit `icon` (kompakte Ansicht) steht die Kategorie als kleines Icon vor dem Namen.
+ * Langes Drücken (bzw. Rechtsklick) öffnet die Kategorie-Auswahl – wie in der Produktauswahl.
+ */
+function Row({ item, icon: Icon, tint, goal, onLongPress }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: { title: string; emoji?: string }; onLongPress: () => void }) {
+  const press = useLongPress(onLongPress)
   return (
     <li className={`group flex items-center gap-3 border-b pr-2 pl-4 last:border-0 ${tint ? `${tint} border-surface` : 'border-line/70'}`}>
-      <button type="button" onClick={() => toggleItem(item)} className={`flex flex-1 items-center gap-3 py-2 text-left ${Icon ? 'min-h-12' : 'min-h-14'}`}>
+      <button
+        type="button"
+        {...press.handlers}
+        onClick={() => !press.consumed() && toggleItem(item)}
+        className={`flex flex-1 touch-manipulation items-center gap-3 py-2 text-left select-none [-webkit-touch-callout:none] ${Icon ? 'min-h-12' : 'min-h-14'}`}
+      >
         <CheckCircle checked={item.checked} />
         {Icon && <Icon size={16} className="shrink-0 text-brand" aria-hidden />}
         <span className={`flex-1 text-[15px] transition ${item.checked ? 'text-muted line-through' : 'font-medium'}`}>

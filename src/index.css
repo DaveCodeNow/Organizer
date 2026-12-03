@@ -34,7 +34,7 @@
   --color-cat-snacks: #f4e0cd;
   --color-cat-haushalt: #dceae2;
   --color-cat-drogerie: #f0dee6;
-  --color-cat-sonstiges: #ece6dc;
+  --color-cat-sonstiges: #e2e4ef; /* zartes Taubenblau – dezent, aber erkennbar eingefärbt */
 
   /* Kräftigere Variante je Pastellton – für die Abhak-Feier (Haken, Ringe, Blättchen), nicht für Flächen */
   --color-cat-obst-deep: #7d9658;
@@ -48,7 +48,7 @@
   --color-cat-snacks-deep: #c98552;
   --color-cat-haushalt-deep: #5f8f75;
   --color-cat-drogerie-deep: #b0738e;
-  --color-cat-sonstiges-deep: #97897a;
+  --color-cat-sonstiges-deep: #7a82a6;
 
   --color-flame: #d9773a; /* nur für die Serien-Flamme bei Habits */
   --color-flame-soft: #f2c77a; /* Kern der Flamme */

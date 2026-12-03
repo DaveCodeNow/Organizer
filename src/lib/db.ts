@@ -404,11 +404,15 @@ export async function rememberProducts(items: Array<{ name: string; category?: C
 
 export const deleteProduct = (id: string) => db.products.delete(id)
 
-/** Kategorie eines Produkts von Hand ändern; offene Einträge auf der Liste wandern gleich mit. */
-export async function setProductCategory(product: Product, category: CategoryId) {
+/**
+ * Kategorie eines Produkts von Hand ändern (aus der Produktauswahl oder per langem Drücken auf einen Listeneintrag);
+ * Einträge gleichen Namens auf der Liste wandern gleich mit, das gemerkte Produkt behält sie fürs nächste Mal.
+ */
+export async function setProductCategory(name: string, category: CategoryId) {
+  const id = productId(name)
   await db.transaction('rw', db.products, db.listItems, async () => {
-    await db.products.update(product.id, { category })
-    await db.listItems.filter((i) => productId(i.name) === product.id).modify({ category })
+    if (await db.products.get(id)) await db.products.update(id, { category })
+    await db.listItems.filter((i) => productId(i.name) === id).modify({ category })
   })
 }
 
