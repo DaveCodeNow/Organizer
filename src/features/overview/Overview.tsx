@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui'
 import { CONTRACTS, INTERVALS, adoptRent, contractStatus, euro, perMonth, rentLine, tariffCheck, tariffLine } from './costs'
 import { CostEditor, toDraft } from './CostEditor'
 import { WeekCalendar } from './WeekCalendar'
+import { NotebookButton } from './Notebook'
 import { AccountButton } from '../account/AccountButton'
 import { usePointsSettings, weekStats } from '../goals/points'
 import { WeekProgress } from '../goals/PointsUI'
@@ -61,7 +62,13 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader eyebrow={<Brand />} title={<>Dein <em>Zuhause</em></>} subtitle={dateLabel} action={<AccountButton />} />
+      <PageHeader eyebrow={<Brand />} title={<>Dein <em>Zuhause</em></>} subtitle={dateLabel} action={
+          <div className="flex gap-2">
+            <NotebookButton />
+            <AccountButton />
+          </div>
+        }
+      />
 
       <div className="space-y-6 px-5">
         {/* Kurzinfos aus den anderen Modulen */}

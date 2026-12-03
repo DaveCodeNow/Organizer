@@ -414,9 +414,17 @@ function GroupTitle({ day, dayName, action, children }: { day?: string; dayName:
         {children}
         {day && <NoteButton has={!!note} label={dayName} onClick={() => setOpen(true)} className="-my-2 -ml-2" />}
       </SectionTitle>
-      {note && <DayNoteText text={note.text} onOpen={() => setOpen(true)} />}
+      {note && <DayNoteText note={note} onOpen={() => setOpen(true)} />}
       {open && day && (
-        <NoteSheet title={`Notiz für ${dayName}`} about={formatDate(day)} value={note?.text} onSave={(text) => saveDayNote(day, text)} onClose={() => setOpen(false)} />
+        <NoteSheet
+          title={`Notiz für ${dayName}`}
+          about={formatDate(day)}
+          value={note?.text}
+          withTitle
+          titleValue={note?.title}
+          onSave={(text, title) => saveDayNote(day, text, title)}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   )

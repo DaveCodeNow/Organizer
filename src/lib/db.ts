@@ -139,6 +139,8 @@ export interface TodoTemplate {
 export interface DayNote {
   /** YYYY-MM-DD */
   id: string
+  /** Optionaler Titel für den Tag, unter dem die Notiz im Notizbuch steht */
+  title?: string
   text: string
   updatedAt: number
 }
