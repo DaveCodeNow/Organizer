@@ -6,14 +6,14 @@ import { CATEGORIES } from '../../lib/categories'
 import { suggestProducts } from '../../lib/products'
 import { CheckCircle, IconButton, Sheet, inputClass } from '../../components/ui'
 import { toast } from '../../components/Toast'
-import { CategorySheet, useLongPress } from './CategorySheet'
+import { ProductSheet, useLongPress } from './ProductSheet'
 
 const norm = (s: string) => s.trim().toLowerCase()
 
 /**
  * Alle gemerkten Produkte nach Supermarkt-Kategorie. Tippen setzt ein Produkt auf die Liste bzw. nimmt es wieder
  * herunter; über den Papierkorb lassen sich vertippte Produkte („Toamten“) dauerhaft entfernen.
- * Langes Drücken (bzw. Rechtsklick) öffnet die Kategorie-Auswahl – bewusst etwas versteckt.
+ * Langes Drücken (bzw. Rechtsklick) öffnet Preis und Kategorie – bewusst etwas versteckt.
  */
 export function ProductsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const products = useLiveQuery(() => db.products.toArray(), [], [] as Product[])
@@ -84,7 +84,7 @@ export function ProductsSheet({ open, onClose }: { open: boolean; onClose: () =>
           </section>
         ))}
       </div>
-      {editing && <CategorySheet name={editing.name} category={editing.category} onClose={() => setEditing(null)} />}
+      {editing && <ProductSheet name={editing.name} category={editing.category} onClose={() => setEditing(null)} />}
     </Sheet>
   )
 }

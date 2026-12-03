@@ -12,6 +12,8 @@ export interface ListItem extends Ingredient {
   checked: boolean
   /** ID eines Ziels, für das der Artikel gebraucht wird (aus dem To-do-Import) – in der Liste nur dezent markiert */
   goal?: string
+  /** Wie viele davon (über die Pfeile in der Liste); fehlt = 1 bzw. die reine Zahl in `quantity` (ältere Einträge) */
+  count?: number
   createdAt: number
 }
 
@@ -39,6 +41,8 @@ export interface Product {
   /** Wie oft auf die Einkaufsliste gesetzt – für die Reihenfolge der Vorschläge */
   uses: number
   lastUsed?: number
+  /** Preis pro Stück in Euro (von Hand per langem Drücken) – nur für die Summe des Einkaufs, nicht in der Liste */
+  price?: number
   createdAt: number
 }
 
@@ -416,6 +420,27 @@ export async function setProductCategory(name: string, category: CategoryId) {
   })
 }
 
+/** Preis eines Produkts setzen bzw. entfernen; noch nicht gemerkte Produkte werden dabei angelegt. */
+export async function setProductPrice(name: string, price: number | undefined) {
+  await rememberProducts([{ name }], false)
+  await db.products.update(productId(name), { price })
+}
+
+/** Menge, die nur eine Anzahl ist („2“, „3x“, „2 Stk.“) – wird zu `count` statt als Text angezeigt */
+const PURE_COUNT = /^(\d+)\s*(?:x|stk\.?|stück)?$/i
+const pureCount = (quantity: string) => {
+  const m = quantity.trim().match(PURE_COUNT)
+  return m ? Number(m[1]) : undefined
+}
+/** Anzahl eines Eintrags, mindestens 1 */
+export const countOf = (i: Pick<ListItem, 'count' | 'quantity'>) => Math.max(1, i.count ?? pureCount(i.quantity) ?? 1)
+/** Mengenangabe, die neben der Anzahl noch als Text stehen soll („500 g“) */
+export const quantityText = (i: Pick<ListItem, 'quantity'>) => (pureCount(i.quantity) != null ? '' : i.quantity)
+
+export function setItemCount(item: ListItem, count: number) {
+  return db.listItems.update(item.id, { count: Math.max(1, count), quantity: quantityText(item) })
+}
+
 /** Einmalig: Produkte aus vorhandener Liste, Rezepten und gespeicherten Listen übernehmen. */
 export async function seedProducts() {
   const KEY = 'products:seeded'
@@ -435,9 +460,19 @@ export async function addToList(items: Array<Partial<Ingredient> & { name: strin
     for (const raw of items) {
       const name = raw.name.trim()
       if (!name) continue
-      const quantity = raw.quantity?.trim() ?? ''
+      let quantity = raw.quantity?.trim() ?? ''
+      // Reine Anzahl („2 Avocados“) → `count`, die Pfeile in der Liste zeigen sie an
+      const n = pureCount(quantity)
+      if (n != null) quantity = ''
       const match = existing.find((e) => norm(e.name) === norm(name))
-      if (match) {
+      if (match && n != null) {
+        // Gleiches Produkt nochmal: offen → Anzahl erhöhen, schon im Wagen → neu mit dieser Anzahl
+        const count = match.checked ? n : countOf(match) + n
+        const goal = match.checked ? raw.goal : match.goal ?? raw.goal
+        const upd = { checked: false, count, quantity: match.checked ? '' : quantityText(match), goal }
+        await db.listItems.update(match.id, upd)
+        Object.assign(match, upd)
+      } else if (match) {
         const mergedQty =
           match.checked || !match.quantity ? quantity || match.quantity
           : quantity && quantity !== match.quantity ? `${match.quantity} + ${quantity}`
@@ -451,6 +486,7 @@ export async function addToList(items: Array<Partial<Ingredient> & { name: strin
           id: newId(),
           name,
           quantity,
+          count: n,
           category: products.get(productId(name))?.category ?? raw.category ?? guessCategory(name),
           goal: raw.goal,
           checked: false,
@@ -474,7 +510,8 @@ export async function saveListAsTemplate(name: string) {
   await db.templates.add({
     id: newId(),
     name: name.trim(),
-    items: items.map(({ name, quantity, category }) => ({ name, quantity, category })),
+    // Anzahl als Text mitspeichern („2“) – beim Laden wird daraus wieder `count`
+    items: items.map((i) => ({ name: i.name, quantity: [countOf(i) > 1 && String(countOf(i)), quantityText(i)].filter(Boolean).join(' × '), category: i.category })),
     createdAt: Date.now(),
   } as Template)
 }

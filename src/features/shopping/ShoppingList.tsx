@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Bookmark, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ClipboardPaste, Funnel, ListPlus, Palette, Rows3, Target, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bookmark, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2, BookmarkPlus, ListX, Eraser, ShoppingBasket, CircleCheck, ClipboardPaste, Funnel, ListPlus, Palette, Rows3, Target, type LucideIcon } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
-import { addToList, clearChecked, clearList, db, deleteItem, migrateDrogerie, saveListAsTemplate, toggleItem, type ListItem, type Product, type Recipe } from '../../lib/db'
+import { addToList, clearChecked, clearList, countOf, db, deleteItem, migrateDrogerie, quantityText, saveListAsTemplate, setItemCount, toggleItem, type ListItem, type Product, type Recipe } from '../../lib/db'
 import { likelyTypo } from '../../lib/products'
 import { CATEGORIES } from '../../lib/categories'
 import { parseEntry } from '../../lib/parse'
@@ -14,7 +14,9 @@ import { TemplatesSheet } from './TemplatesSheet'
 import { ProductsSheet } from './ProductsSheet'
 import { ProductSuggestions } from './ProductSuggestions'
 import { PasteSheet } from './PasteSheet'
-import { CategorySheet, useLongPress } from './CategorySheet'
+import { euro } from '../overview/costs'
+import { ProductSheet, useLongPress } from './ProductSheet'
+import { PriceSheet, useListPrices } from './PriceSheet'
 import { CategoriesContext, useCategoriesQuery } from '../goals/categories'
 import { FilterBar, FilterSheet, NO_FILTER, isFiltering, setSharedFilter, useSharedFilter } from '../goals/goalLinks'
 
@@ -71,8 +73,11 @@ export default function ShoppingList() {
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [productsOpen, setProductsOpen] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)
-  // Langes Drücken auf einen Eintrag: Kategorie ändern
+  // Langes Drücken auf einen Eintrag: Preis und Kategorie
   const [recat, setRecat] = useState<ListItem | null>(null)
+  const [pricesOpen, setPricesOpen] = useState(false)
+  // Summe über die ganze Liste (offen + im Wagen), unabhängig vom Filter
+  const prices = useListPrices(allItems)
   const [view, setView] = useState<ListView>(readView)
   const compact = view === 'compact'
   const [colors, setColors] = useState(readColors)
@@ -137,7 +142,28 @@ export default function ShoppingList() {
     <CategoriesContext.Provider value={goalCats}>
       <PageHeader
         title={<>Was <em>fehlt</em>?</>}
-        subtitle={allItems.length === 0 ? 'Was brauchst du?' : `${allDone} von ${allItems.length} im Wagen`}
+        subtitle={
+          allItems.length === 0 ? (
+            'Was brauchst du?'
+          ) : (
+            <span className="flex flex-wrap items-center gap-x-2">
+              {allDone} von {allItems.length} im Wagen
+              {/* Preis des Einkaufs – nur, wenn wenigstens ein Produkt einen Preis hat; antippen → Aufschlüsselung */}
+              {prices.priced.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPricesOpen(true)}
+                  className="-my-2 flex h-10 items-center rounded-full px-1 font-medium text-ink transition active:scale-95"
+                >
+                  <span className="rounded-full bg-surface px-3 py-1">
+                    {prices.missing.length > 0 && 'ca. '}
+                    {euro(prices.total)}
+                  </span>
+                </button>
+              )}
+            </span>
+          )
+        }
         action={
           <div className="flex gap-2">
             {/* Nur sichtbar, wenn es Ziele gibt, für die eingekauft wird – oder wenn schon gefiltert ist */}
@@ -361,7 +387,9 @@ export default function ShoppingList() {
       <RecipesSheet open={recipesOpen} onClose={() => setRecipesOpen(false)} />
       <TemplatesSheet open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <ProductsSheet open={productsOpen} onClose={() => setProductsOpen(false)} />
-      {recat && <CategorySheet name={recat.name} category={recat.category} onClose={() => setRecat(null)} />}
+      {pricesOpen && <PriceSheet prices={prices} colors={colors} onEdit={setRecat} onClose={() => setPricesOpen(false)} />}
+      {/* Nach der Aufschlüsselung, damit es beim Antippen dort darüber liegt */}
+      {recat && <ProductSheet name={recat.name} category={recat.category} onClose={() => setRecat(null)} />}
       <PasteSheet open={pasteOpen} goal={presetGoal} onClose={() => setPasteOpen(false)} />
       {filterOpen && <FilterSheet value={filter} onChange={setSharedFilter} onClose={() => setFilterOpen(false)} />}
     </CategoriesContext.Provider>
@@ -370,10 +398,12 @@ export default function ShoppingList() {
 
 /**
  * Eintrag der Liste; mit `icon` (kompakte Ansicht) steht die Kategorie als kleines Icon vor dem Namen.
- * Langes Drücken (bzw. Rechtsklick) öffnet die Kategorie-Auswahl – wie in der Produktauswahl.
+ * Langes Drücken (bzw. Rechtsklick) öffnet Preis und Kategorie – wie in der Produktauswahl.
+ * Die Anzahl (Standard 1) stellen kleine Pfeile ein; im Wagen steht sie nur noch als „2×“.
  */
 function Row({ item, icon: Icon, tint, goal, onLongPress }: { item: ListItem; icon?: LucideIcon; tint?: string; goal?: { title: string; emoji?: string }; onLongPress: () => void }) {
   const press = useLongPress(onLongPress)
+  const count = countOf(item)
   return (
     <li className={`group flex items-center gap-3 border-b pr-2 pl-4 last:border-0 ${tint ? `${tint} border-surface` : 'border-line/70'}`}>
       <button
@@ -393,12 +423,37 @@ function Row({ item, icon: Icon, tint, goal, onLongPress }: { item: ListItem; ic
             </span>
           )}
         </span>
-        {item.quantity && (
+        {quantityText(item) && (
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${item.checked ? 'text-muted' : tint ? 'bg-surface/70 text-ink/80' : 'bg-bg text-ink/80'}`}>
-            {item.quantity}
+            {quantityText(item)}
           </span>
         )}
+        {item.checked && count > 1 && <span className="text-xs font-medium text-muted">{count}×</span>}
       </button>
+      {!item.checked && (
+        <div className="flex items-center" aria-label={`Anzahl ${item.name}`}>
+          <button
+            type="button"
+            aria-label="Weniger"
+            disabled={count <= 1}
+            onClick={() => setItemCount(item, count - 1)}
+            className="grid h-10 w-7 place-items-center rounded-full text-muted transition active:scale-90 disabled:opacity-30"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <span className="min-w-4 text-center text-sm font-medium tabular-nums" aria-live="polite">
+            {count}
+          </span>
+          <button
+            type="button"
+            aria-label="Mehr"
+            onClick={() => setItemCount(item, count + 1)}
+            className="grid h-10 w-7 place-items-center rounded-full text-muted transition active:scale-90"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
       <IconButton label={`${item.name} löschen`} onClick={() => deleteItem(item.id)} tone="danger">
         <Trash2 size={17} />
       </IconButton>

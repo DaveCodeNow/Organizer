@@ -1,8 +1,10 @@
 import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { Check } from 'lucide-react'
-import { setProductCategory } from '../../lib/db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, productId, setProductCategory, setProductPrice } from '../../lib/db'
 import { CATEGORIES, type CategoryId } from '../../lib/categories'
-import { Sheet } from '../../components/ui'
+import { Sheet, inputClass } from '../../components/ui'
+import { num, parseAmount } from '../overview/costs'
 import { toast } from '../../components/Toast'
 
 /** Erkennt langes Drücken (Touch und Maus); Rechtsklick zählt am Rechner ebenfalls. Bewegt sich der Finger, wird gescrollt statt gedrückt. */
@@ -49,12 +51,31 @@ export function useLongPress(onLongPress: () => void, ms = 500) {
   }
 }
 
-/** Popup zum Ändern der Kategorie eines Produkts (Produktauswahl und Einkaufsliste, jeweils per langem Drücken). */
-export function CategorySheet({ name, category: current, onClose }: { name: string; category: CategoryId; onClose: () => void }) {
+/**
+ * Popup für ein Produkt (Produktauswahl und Einkaufsliste, jeweils per langem Drücken): Preis pro Stück und Kategorie.
+ * Der Preis wird beim Schließen gespeichert; in der Liste selbst steht er bewusst nicht, nur in der Summe oben.
+ */
+export function ProductSheet({ name, category: current, onClose }: { name: string; category: CategoryId; onClose: () => void }) {
   // Das Loslassen nach dem langen Drücken darf nicht schon eine Kategorie wählen
   const [openedAt] = useState(Date.now)
+  const product = useLiveQuery(() => db.products.get(productId(name)), [name], null)
+  const [price, setPrice] = useState<string | null>(null)
+  const shown = price ?? (product?.price != null ? num(product.price) : '')
+  const parsed = parseAmount(shown)
+  const valid = shown.trim() === '' || (Number.isFinite(parsed) && parsed >= 0)
+
+  const savePrice = async () => {
+    if (price === null || !valid) return
+    const next = price.trim() === '' ? undefined : Math.round(parsed * 100) / 100
+    if (next !== product?.price) await setProductPrice(name, next)
+  }
+  const close = async () => {
+    await savePrice()
+    onClose()
+  }
   const pick = async (category: CategoryId) => {
     if (Date.now() - openedAt < 400) return
+    await savePrice()
     if (category !== current) {
       await setProductCategory(name, category)
       toast(`„${name}“ jetzt unter ${CATEGORIES.find((c) => c.id === category)?.label}`)
@@ -62,9 +83,36 @@ export function CategorySheet({ name, category: current, onClose }: { name: stri
     onClose()
   }
   return (
-    <Sheet open onClose={onClose} title={name}>
+    <Sheet open onClose={close} title={name}>
       <div className="pt-1 pb-2">
-        <p className="mb-3 text-sm text-muted">In welcher Kategorie soll das Produkt stehen?</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void close()
+          }}
+          className="mb-5"
+        >
+          <label htmlFor="product-price" className="mb-1.5 block text-sm text-muted">
+            Preis pro Stück
+          </label>
+          <div className="relative">
+            <input
+              id="product-price"
+              value={shown}
+              onChange={(e) => setPrice(e.target.value)}
+              onBlur={() => void savePrice()}
+              inputMode="decimal"
+              enterKeyHint="done"
+              autoComplete="off"
+              placeholder="z. B. 1,29"
+              aria-invalid={!valid}
+              className={inputClass}
+            />
+            <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-[15px] text-muted">€</span>
+          </div>
+          {!valid && <p className="mt-1.5 text-sm text-warn">Bitte eine Zahl eingeben, z. B. 1,29</p>}
+        </form>
+        <p className="mb-3 text-sm text-muted">Kategorie</p>
         <ul className="space-y-1">
           {CATEGORIES.map((c) => {
             const active = c.id === current
