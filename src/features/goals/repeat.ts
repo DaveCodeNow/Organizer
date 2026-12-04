@@ -118,6 +118,7 @@ function followUp(t: Todo): Todo {
     goal: t.goal,
     note: t.note,
     level: t.level,
+    signal: t.signal,
     repeat: t.repeat,
     repeatDay: t.repeatDay,
     // Wurde die Uhrzeit nur für diesen Tag entfernt, bekommt das Folge-To-do die der Serie zurück

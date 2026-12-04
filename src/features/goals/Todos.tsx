@@ -1,13 +1,13 @@
 import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, StickyNote, Target, TimerOff } from 'lucide-react'
+import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, Signal, StickyNote, Target, TimerOff, X } from 'lucide-react'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
 import { Button, CheckCircle, Chips, EmptyState, Field, SectionTitle, Sheet, fieldClass, inputClass } from '../../components/ui'
 import { GROUPS, GROUP_LABELS, HORIZONS, byTime, dayLabel, groupOf, horizonOf, isFixed, isNow, timeLabel, type GroupId } from './horizons'
 import { CategoryPicker, categoryTints, createCategory, extractHashtag, findCategory, useCategories, type CategoryInfo } from './categories'
-import { LEVEL_POINTS, levelInfo, nextLevel, pointsLabel, pointsOf, usePointsSettings, weekStats } from './points'
+import { LEVEL_POINTS, isSignal, levelInfo, nextLevel, pointsLabel, pointsOf, usePointsSettings, weekStats } from './points'
 import { LevelDots, LevelPicker, ReviewCard, WeekProgress } from './PointsUI'
 import { toast } from '../../components/Toast'
 import { confirmDialog } from '../../components/Confirm'
@@ -24,6 +24,8 @@ export function Todos({
   onReport,
   colors,
   filter = NO_FILTER,
+  signalOnly = false,
+  onClearSignal,
   onEditFilter,
   onClearFilter,
 }: {
@@ -31,6 +33,9 @@ export function Todos({
   colors?: boolean
   /** Nur To-dos bestimmter Ziele/Kategorien zeigen (Trichter im Header) */
   filter?: TodoFilter
+  /** Signal statt Rauschen: nur wichtige To-dos (Signal-Knopf im Header) */
+  signalOnly?: boolean
+  onClearSignal?: () => void
   onEditFilter?: () => void
   onClearFilter?: () => void
 }) {
@@ -38,8 +43,8 @@ export function Todos({
   // Archivierte (erledigt und entfernt) bleiben nur für die Punkte-Rückblicke erhalten.
   const todos = useMemo(() => all?.filter((t) => !t.archived), [all])
   // Angezeigt wird nur, was zum Filter passt; die Lücken im Tag rechnen weiter mit allen To-dos
-  const filtering = isFiltering(filter)
-  const visible = useMemo(() => todos?.filter((t) => matchesFilter(t, filter)), [todos, filter])
+  const filtering = isFiltering(filter) || signalOnly
+  const visible = useMemo(() => todos?.filter((t) => matchesFilter(t, filter) && (!signalOnly || isSignal(t))), [todos, filter, signalOnly])
   const goalNames = useLiveQuery(async () => new Map((await db.goals.toArray()).map((g) => [g.id, g.title])), [])
   const cats = useCategories()
   const points = usePointsSettings()
@@ -135,14 +140,15 @@ export function Todos({
         </div>
       )}
 
-      {filtering && onEditFilter && onClearFilter && (
+      {signalOnly && onClearSignal && <SignalBar count={visible.filter((t) => !t.done).length} onClear={onClearSignal} />}
+      {isFiltering(filter) && onEditFilter && onClearFilter && (
         <div className="pt-1">
           <FilterBar filter={filter} count={visible.filter((t) => !t.done).length} onEdit={onEditFilter} onClear={onClearFilter} />
         </div>
       )}
 
       {filtering && visible.length === 0 ? (
-        <p className="px-5 py-10 text-center text-sm text-muted">Keine To-dos für diesen Filter.</p>
+        <p className="px-5 py-10 text-center text-sm text-muted">{signalOnly && !isFiltering(filter) ? 'Keine wichtigen To-dos – gerade alles ruhig.' : 'Keine To-dos für diesen Filter.'}</p>
       ) : todos.length === 0 ? (
         <EmptyState icon={CircleCheck} title="Nichts zu tun?" text="Lege ein To-do an und wähle, bis wann es erledigt sein soll." />
       ) : (
@@ -379,6 +385,7 @@ function TodoRow({
           {catEmoji && <SymbolIcon value={catEmoji} size={15} className="mr-1.5 -mt-0.5 inline-block text-brand" />}
           {todo.title}
         </span>
+        {todo.signal && !todo.done && <Signal size={14} className="shrink-0 text-muted" aria-label="Signal"><title>Signal</title></Signal>}
         {goal && <Target size={14} className="shrink-0 text-muted" aria-label={`Ziel: ${goal}`}><title>{`Ziel: ${goal}`}</title></Target>}
         {todo.repeat && !todo.done && <RepeatIcon size={14} className="shrink-0 text-muted" aria-label={todo.due ? repeatLabel(todo.repeat, todo.due) : 'Wiederkehrend'} />}
         {label && (
@@ -500,6 +507,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
   const [category, setCategory] = useState(todo.category)
   const [goal, setGoal] = useState(todo.goal)
   const [level, setLevel] = useState<Level | undefined>(todo.level)
+  const [signal, setSignal] = useState(!!todo.signal)
   const [repeat, setRepeat] = useState<Repeat | undefined>(todo.repeat)
   const [note, setNote] = useState(todo.note ?? '')
   // Notizfeld erst auf Wunsch zeigen (dezenter Link), außer es gibt schon eine Notiz
@@ -548,7 +556,7 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const moved = due === todo.due ? {} : { movedFrom: undefined }
     // Uhrzeit im Editor geändert = gilt jetzt auch für die Serie; die gemerkte (nach „Uhrzeiten für heute entfernen“) verfällt
     const series = (times.start ?? '') !== (todo.start ?? '') ? { seriesStart: undefined, seriesEnd: undefined } : {}
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved, ...series }
+    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, signal: signal || undefined, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved, ...series }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
@@ -575,7 +583,20 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     <Sheet open onClose={onClose} title={todo.id ? 'To-do bearbeiten' : 'Neues To-do'}>
       <form onSubmit={save} className="space-y-5 pt-1 pb-2">
         <Field label="Was ist zu tun?">
-          <input autoFocus={!todo.id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="z. B. Steuererklärung abschicken" className={inputClass} />
+          <div className="flex items-center gap-2">
+            <input autoFocus={!todo.id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="z. B. Steuererklärung abschicken" className={inputClass} />
+            {/* Dezent: als wichtig markieren – erscheint dann auch im Signal-Modus */}
+            <button
+              type="button"
+              aria-pressed={signal}
+              aria-label={signal ? 'Signal entfernen' : 'Als Signal markieren (wichtig)'}
+              title={signal ? 'Signal – wichtig' : 'Als Signal markieren'}
+              onClick={() => setSignal(!signal)}
+              className={`grid size-11 shrink-0 place-items-center transition active:scale-90 ${signal ? 'text-brand' : 'text-muted/70'}`}
+            >
+              <Signal size={22} strokeWidth={signal ? 2.75 : 1.75} />
+            </button>
+          </div>
         </Field>
 
         <div className="space-y-2">
@@ -752,5 +773,22 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
       />
     )}
     </>
+  )
+}
+
+/** Leiste über der Liste im Signal-Modus: wie die Filter-Leiste, mit X zum Aufheben. */
+function SignalBar({ count, onClear }: { count: number; onClear: () => void }) {
+  return (
+    <div className="mx-5 mt-2 flex items-center gap-1 rounded-full bg-sand pl-4">
+      <span className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-sm text-ink">
+        <Signal size={15} className="shrink-0 text-brand" />
+        <span className="truncate">
+          <span className="font-semibold">Nur Wichtiges</span> · {count} {count === 1 ? 'To-do' : 'To-dos'}
+        </span>
+      </span>
+      <button type="button" onClick={onClear} aria-label="Alle To-dos zeigen" title="Alle To-dos zeigen" className="grid size-10 shrink-0 place-items-center rounded-full text-ink transition active:scale-90">
+        <X size={17} />
+      </button>
+    </div>
   )
 }

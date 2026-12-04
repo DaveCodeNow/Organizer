@@ -105,6 +105,8 @@ export interface Todo {
   goal?: string
   /** Punkte-Stufe, beim Anlegen gewählt; leer = keine Punkte */
   level?: Level
+  /** Von Hand als wichtig markiert (Signal-Symbol im To-do-Sheet) – zählt im Signal-Modus wie 2 oder 3 Punkte */
+  signal?: boolean
   /** Freie Notiz zum To-do */
   note?: string
   /** Erledigt und aus der Liste entfernt – bleibt für die Wochenrückblicke erhalten */

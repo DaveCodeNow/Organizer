@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, Funnel, MoreHorizontal, Palette, Shapes, Sparkles, Target } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, ClipboardPaste, Funnel, MoreHorizontal, Palette, Shapes, Signal, Sparkles, Target } from 'lucide-react'
 import { db } from '../../lib/db'
 import { startOfWeek, today } from '../../lib/dates'
 import { IconButton, MenuItem, PageHeader, Segmented, Sheet, Switch } from '../../components/ui'
@@ -53,6 +53,8 @@ export default function GoalsTodos() {
   const setFilter = setSharedFilter
   const [filterOpen, setFilterOpen] = useState(false)
   const filtering = isFiltering(filter)
+  // Signal statt Rauschen: nur wichtige To-dos (2–3 Punkte oder von Hand markiert) – wie der Filter nicht gespeichert
+  const [signalOnly, setSignalOnly] = useState(false)
   const [report, setReport] = useState<string | null>(null)
   // Farbmodus (Kategorien farbig hinterlegt) – nur pro Gerät gemerkt
   const [colors, setColors] = useState(() => read('todos:colors') === '1')
@@ -92,6 +94,13 @@ export default function GoalsTodos() {
                 <IconButton label={filtering ? 'Filter ändern' : 'Filtern'} tone={filtering ? 'brand' : 'plain'} onClick={() => setFilterOpen(true)}>
                   <Funnel size={18} />
                 </IconButton>
+                <IconButton
+                  label={signalOnly ? 'Alle To-dos zeigen' : 'Nur wichtige To-dos'}
+                  tone={signalOnly ? 'brand' : 'plain'}
+                  onClick={() => setSignalOnly(!signalOnly)}
+                >
+                  <Signal size={18} />
+                </IconButton>
                 <IconButton label="Vorlagen" onClick={() => setTemplatesOpen(true)}>
                   <ClipboardList size={19} />
                 </IconButton>
@@ -110,7 +119,7 @@ export default function GoalsTodos() {
         <Segmented value={view} options={VIEWS} onChange={changeView} />
       </div>
       {view === 'todos' && (
-        <Todos onReport={setReport} colors={colors} filter={filter} onEditFilter={() => setFilterOpen(true)} onClearFilter={() => setFilter(NO_FILTER)} />
+        <Todos onReport={setReport} colors={colors} filter={filter} signalOnly={signalOnly} onClearSignal={() => setSignalOnly(false)} onEditFilter={() => setFilterOpen(true)} onClearFilter={() => setFilter(NO_FILTER)} />
       )}
       {view === 'goals' && (
         <Goals

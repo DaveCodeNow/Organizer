@@ -24,6 +24,9 @@ export const cycleLevel = (l: Level | undefined): Level | undefined => (!l ? 'le
 /** Nicht jedes To-do braucht Punkte: ohne Stufe gibt es keine. */
 export const pointsOf = (todo: Todo) => (todo.level ? LEVEL_POINTS[todo.level] : 0)
 
+/** Signal statt Rauschen: wichtig sind To-dos mit 2 oder 3 Punkten und solche, die von Hand als Signal markiert wurden. */
+export const isSignal = (todo: Todo) => !!todo.signal || pointsOf(todo) >= 2
+
 const DEFAULT: PointsSettings = { id: 'points', enabled: false }
 
 export function usePointsSettings(): PointsSettings {
