@@ -23,7 +23,7 @@ export function Goals({ category, onShowTodos }: { category: string | null; onSh
   const openTodos = useLiveQuery(async () => {
     const counts = new Map<string, number>()
     await db.todos.each((t) => {
-      if (t.goal && !t.done && !t.archived) counts.set(t.goal, (counts.get(t.goal) ?? 0) + 1)
+      if (t.goal && !t.done && !t.archived && !t.aside) counts.set(t.goal, (counts.get(t.goal) ?? 0) + 1)
     })
     return counts
   }, [])

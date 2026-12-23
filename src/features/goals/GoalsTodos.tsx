@@ -71,7 +71,7 @@ export default function GoalsTodos() {
 
   const t = today()
   const subtitle = useLiveQuery(async () => {
-    const open = await db.todos.filter((x) => !x.done && !x.archived && !isPlanned(x, t)).toArray()
+    const open = await db.todos.filter((x) => !x.done && !x.archived && !x.aside && !isPlanned(x, t)).toArray()
     const due = open.filter((x) => x.due && x.due <= t).length
     const goals = await db.goals.filter((g) => !g.done).count()
     return `${due ? `${due} fällig` : `${open.length} offen`} · ${goals} ${goals === 1 ? 'Ziel' : 'Ziele'}`

@@ -89,7 +89,7 @@ const SOURCES = [
 function SaveDay({ onClose }: { onClose: () => void }) {
   const [day, setDay] = useState(today())
   const [name, setName] = useState<string | null>(null) // null = Wochentag als Name vorschlagen
-  const todos = useLiveQuery(async () => (await db.todos.where('due').equals(day).toArray()).sort((a, b) => (a.start ?? '99').localeCompare(b.start ?? '99') || a.createdAt - b.createdAt), [day])
+  const todos = useLiveQuery(async () => (await db.todos.where('due').equals(day).toArray()).filter((t) => t.done || !t.aside).sort((a, b) => (a.start ?? '99').localeCompare(b.start ?? '99') || a.createdAt - b.createdAt), [day])
   // Wiederkehrende kommen von selbst – standardmäßig nicht in die Vorlage
   const [skipped, setSkipped] = useState<Set<string> | null>(null)
   const off = skipped ?? new Set(todos?.filter((t) => t.repeat).map((t) => t.id))

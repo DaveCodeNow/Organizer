@@ -71,7 +71,7 @@ export function findGaps(todos: Pick<Todo, 'start' | 'end'>[], day: string, boun
 /** Dezenter Hinweis unter einer Gruppe: „2 Lücken · 3 Std. frei“ bzw. „Keine Lücken mehr“ – öffnet das Lücken-Sheet */
 export function GapHint({ todos, day, prefix, onOpen }: { todos: Todo[]; day: string; /** z. B. „Montag“ in Gruppen über mehrere Tage */ prefix?: string; onOpen: () => void }) {
   const gaps = findGaps(
-    todos.filter((t) => t.due === day && t.start && !t.archived),
+    todos.filter((t) => t.due === day && t.start && !t.archived && !t.aside),
     day,
   )
   const free = gaps.reduce((sum, g) => sum + g.end - g.start, 0)
@@ -95,7 +95,7 @@ export function GapsSheet({ day: initialDay, onNew, onClose }: { day: string; on
   const all = useLiveQuery(() => db.todos.toArray(), [])
   const cats = useCategories()
 
-  const timed = useMemo(() => (all ?? []).filter((t) => t.due === day && t.start && !t.archived).sort(byTime), [all, day])
+  const timed = useMemo(() => (all ?? []).filter((t) => t.due === day && t.start && !t.archived && !t.aside).sort(byTime), [all, day])
   const gaps = useMemo(() => findGaps(timed, day, bounds), [timed, day, bounds])
 
   // Offene To-dos ohne Uhrzeit, die an diesem Tag passen: zuerst die des Tages, dann Überfällige, Zeiträume, ohne Termin
@@ -103,7 +103,7 @@ export function GapsSheet({ day: initialDay, onNew, onClose }: { day: string; on
     const t = today()
     const rank = (x: Todo) => (x.due === day ? 0 : x.due && x.due < t ? 1 : x.due ? 2 : 3)
     return (all ?? [])
-      .filter((x) => !x.done && !x.archived && !x.start && !isPlanned(x))
+      .filter((x) => !x.done && !x.archived && !x.aside && !x.start && !isPlanned(x))
       .filter((x) => x.due === day || !x.due || (x.due < t && x.due < day) || (!isFixed(x) && x.due >= day))
       .sort((a, b) => rank(a) - rank(b) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.createdAt - b.createdAt)
   }, [all, day])

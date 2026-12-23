@@ -36,7 +36,7 @@ export default function App() {
   const [tab, setTab] = useState<TabId>(readTab)
   const openCount = useLiveQuery(() => db.listItems.filter((i) => !i.checked).count(), [], 0)
   const t = today()
-  const dueCount = useLiveQuery(() => db.todos.filter((x) => !x.done && !!x.due && x.due <= t).count(), [t], 0)
+  const dueCount = useLiveQuery(() => db.todos.filter((x) => !x.done && !x.aside && !!x.due && x.due <= t).count(), [t], 0)
   const badges: Partial<Record<TabId, number>> = { list: openCount, goals: dueCount }
   const { Page } = TABS.find((x) => x.id === tab)!
 

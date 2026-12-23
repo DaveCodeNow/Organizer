@@ -69,7 +69,7 @@ export function DayPicker({ label, value, onChange }: { label: string; value: st
 /** Offene To-dos am Tag (ohne die, die gerade mitverschoben werden) – undefined, solange sie laden */
 export function useDayTodos(day: string | undefined, exclude?: Set<string>) {
   return useLiveQuery(
-    async () => (day ? (await db.todos.where('due').equals(day).toArray()).filter((t) => !t.done && !t.archived && !exclude?.has(t.id)) : []),
+    async () => (day ? (await db.todos.where('due').equals(day).toArray()).filter((t) => !t.done && !t.archived && !t.aside && !exclude?.has(t.id)) : []),
     [day, exclude],
   )
 }

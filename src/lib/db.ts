@@ -111,6 +111,8 @@ export interface Todo {
   note?: string
   /** Erledigt und aus der Liste entfernt – bleibt für die Wochenrückblicke erhalten */
   archived?: boolean
+  /** Beiseitegelegt: gerade ehrlicherweise nicht vor, aber auch nicht gelöscht – ohne Datum, nur in der Seitenleiste der To-dos, zählt nirgends mit */
+  aside?: boolean
   /** Wiederholung; braucht ein Fälligkeitsdatum. Beim Abhaken entsteht das nächste To-do (features/goals/repeat.ts). */
   repeat?: Repeat
   /** Tag im Monat, an dem sich das To-do wiederholt (damit der 31. nach einem kurzen Monat nicht zum 30. wird) */
@@ -151,8 +153,6 @@ export interface DayNote {
   updatedAt: number
 }
 
-/** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
-export type Level = 'leicht' | 'mittel' | 'wichtig'
 /**
  * Block im Wochenzeitplan (Übersicht → Wochenplan), z. B. „Deep Work“ Mo–Fr 9:00–12:30.
  * Bewusst unabhängig von den To-dos: grobe Zeiträume für Aktivitäten, keine Termine.
@@ -168,6 +168,8 @@ export interface WeekBlock {
   createdAt: number
 }
 
+/** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
+export type Level = 'leicht' | 'mittel' | 'wichtig'
 
 export type Repeat = 'tag' | 'woche' | 'zweiwochen' | 'monat' | 'quartal' | 'halbjahr' | 'jahr'
 
@@ -255,9 +257,9 @@ export const db = new Dexie('haushalt') as Dexie & {
   settings: EntityTable<Setting, 'id'>
   todoTemplates: EntityTable<TodoTemplate, 'id'>
   dayNotes: EntityTable<DayNote, 'id'>
+  weekBlocks: EntityTable<WeekBlock, 'id'>
 }
 
-  weekBlocks: EntityTable<WeekBlock, 'id'>
 db.version(1).stores({
   listItems: '++id, name, category',
   recipes: '++id, name',
@@ -359,12 +361,12 @@ db.version(12).stores({
   dayNotes: 'id',
 })
 
-/**
- * „Haushalt & Drogerie“ wurde geteilt: bisher unter Haushalt einsortierte Drogerie-Produkte einmalig umsortieren.
 db.version(13).stores({
   weekBlocks: 'id',
 })
 
+/**
+ * „Haushalt & Drogerie“ wurde geteilt: bisher unter Haushalt einsortierte Drogerie-Produkte einmalig umsortieren.
  * Läuft über normale Transaktionen (nicht im Dexie-Upgrade), damit der Sync die Änderung mitbekommt.
  */
 export async function migrateDrogerie() {

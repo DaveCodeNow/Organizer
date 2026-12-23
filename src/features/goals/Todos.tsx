@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, ChevronDown, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, Signal, StickyNote, Target, TimerOff, X } from 'lucide-react'
+import { CalendarArrowRight, Check, ChevronDown, CirclePause, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, Signal, StickyNote, Target, TimerOff, Trash2, Undo2, X } from 'lucide-react'
+import { useLongPress } from '../../lib/useLongPress'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
 import { addDays, formatDate, fromISO, relativeDate, startOfWeek, toISO, today } from '../../lib/dates'
@@ -53,19 +54,42 @@ export function Todos({
   const [editing, setEditing] = useState<Draft | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [showPlanned, setShowPlanned] = useState(false)
+  // Seitenleiste mit den beiseitegelegten To-dos (Lasche am rechten Rand)
+  const [asideOpen, setAsideOpen] = useState(false)
+  // Auswahlmodus (langes Drücken auf ein To-do): IDs der gewählten To-dos, null = kein Auswahlmodus
+  const [selected, setSelected] = useState<Set<string> | null>(null)
   // Kategorie-Block, der gerade auf einen anderen Tag gelegt wird
   const [moving, setMoving] = useState<{ cat: CategoryInfo; items: Todo[] } | null>(null)
   // Tag, dessen Lücken gerade im Sheet stehen
   const [gapsDay, setGapsDay] = useState<string | null>(null)
 
-  const { groups, done, planned } = useMemo(() => {
+  const { groups, done, planned, aside } = useMemo(() => {
+    // Beiseitegelegte stehen nur eingeklappt unten – nicht in den Zeitgruppen, nicht unter „Geplant“
+    // Alle beiseitegelegten, unabhängig vom Filter – sie stehen in der Seitenleiste, nicht in der Liste
+    const aside = (todos ?? []).filter((t) => t.aside && !t.done).sort((a, b) => b.createdAt - a.createdAt)
+    const active = (visible ?? []).filter((t) => !t.aside)
     // Wiederkehrende To-dos mit fernem Termin erst kurz vorher zeigen (z. B. jährliche 4 Wochen vorher)
-    const planned = (visible ?? []).filter((t) => isPlanned(t)).sort((a, b) => a.due!.localeCompare(b.due!))
-    const open = (visible ?? []).filter((t) => !t.done && !isPlanned(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || byTime(a, b) || a.createdAt - b.createdAt)
+    const planned = active.filter((t) => isPlanned(t)).sort((a, b) => a.due!.localeCompare(b.due!))
+    const open = active.filter((t) => !t.done && !isPlanned(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || byTime(a, b) || a.createdAt - b.createdAt)
     const groups = GROUPS.map((id) => ({ id, items: open.filter((t) => groupOf(t.due) === id) })).filter((g) => g.items.length > 0)
     const done = (visible ?? []).filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
-    return { groups, done, planned }
-  }, [visible])
+    return { groups, done, planned, aside }
+  }, [visible, todos])
+
+  // Auswahlmodus: „Alle auswählen“ meint alles, was gerade zu sehen ist (eingeklappte Abschnitte nicht)
+  const selectable = useMemo(
+    () => [...groups.flatMap((g) => g.items), ...(showPlanned ? planned : []), ...(showDone ? done : [])],
+    [groups, planned, done, showPlanned, showDone],
+  )
+  const selecting = selected !== null
+  const toggleSelected = (id: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const startSelecting = (id: string) => setSelected(new Set([id]))
 
   // Punkte für heute: schon heute erledigte (auch archivierte) + noch offene in „Heute“ (Überfällige zählen erst, wenn sie auf heute gesetzt werden).
   const todayPoints = useMemo(() => {
@@ -113,12 +137,47 @@ export function Todos({
 
   if (!todos || !visible) return null
   const goalName = (t: Todo) => (t.goal ? goalNames?.get(t.goal) : undefined)
+  // Gemeinsame Props jeder Zeile: Bearbeiten bzw. im Auswahlmodus an-/abwählen, langes Drücken startet die Auswahl
+  const rowProps = (t: Todo) => ({
+    todo: t,
+    goal: goalName(t),
+    onEdit: () => setEditing(t),
+    selected: selected ? selected.has(t.id) : undefined,
+    onSelect: () => (selecting ? toggleSelected(t.id) : startSelecting(t.id)),
+  })
   // Neues To-do im Filter: ist genau ein Ziel bzw. eine Kategorie gewählt, wird sie vorbelegt
   const preset = { goal: filter.goals.length === 1 ? filter.goals[0] : undefined, category: filter.cats.length === 1 ? filter.cats[0] : undefined }
 
   return (
     <>
+      {selecting && (
+        <div className="fixed inset-x-0 top-0 z-40 border-b border-line bg-bg pt-[env(safe-area-inset-top)] animate-[fade-in_.15s_ease-out]">
+          <div className="mx-auto max-w-lg">
+            <SelectionBar selected={selected} selectable={selectable} onChange={setSelected} onDone={() => setSelected(null)} />
+          </div>
+        </div>
+      )}
+
+      {/* Lasche am rechten Rand: öffnet die beiseitegelegten To-dos */}
+      {aside.length > 0 && !selecting && (
+        <div className="pointer-events-none fixed inset-x-0 top-[42%] z-30">
+          <div className="mx-auto flex max-w-lg justify-end">
+            <button
+              type="button"
+              onClick={() => setAsideOpen(true)}
+              aria-label={`Beiseitegelegt: ${aside.length}`}
+              title="Beiseitegelegt"
+              className="pointer-events-auto flex w-10 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-line bg-surface py-3 text-brand transition active:scale-95"
+            >
+              <CirclePause size={18} />
+              <span className="text-xs font-semibold text-muted">{aside.length}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Neues To-do: schwebender Knopf über der Tab-Leiste, damit man beim Planen weiter unten nicht hochscrollen muss */}
+      {!selecting && (
       <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+5.5rem)] z-30">
         <div className="mx-auto flex max-w-lg justify-end px-5">
           <button
@@ -132,6 +191,7 @@ export function Todos({
           </button>
         </div>
       </div>
+      )}
 
       {points.enabled && week && (
         <div className="space-y-1 px-5 pt-1">
@@ -214,7 +274,7 @@ export function Todos({
                         return (
                           <Fragment key={t.id}>
                             {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} onMove={cat && move(cat)} />}
-                            <TodoRow todo={t} group={g.id} timed hideCategory tint={tintOf(t)} goal={goalName(t)} onEdit={() => setEditing(t)} />
+                            <TodoRow {...rowProps(t)} group={g.id} timed hideCategory tint={tintOf(t)} />
                           </Fragment>
                         )
                       })}
@@ -237,7 +297,7 @@ export function Todos({
                     const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
                       b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} onMove={move(b.cat)} />,
-                      ...b.items.map((t) => <TodoRow key={t.id} todo={t} group={g.id} hideCategory tint={tintOf(t)} goal={goalName(t)} onEdit={() => setEditing(t)} />),
+                      ...b.items.map((t) => <TodoRow key={t.id} {...rowProps(t)} group={g.id} hideCategory tint={tintOf(t)} />),
                     ]
                   })}
                 </ul>
@@ -247,7 +307,7 @@ export function Todos({
                   const day = g.id === 'heute' ? today() : g.id === 'morgen' ? addDays(today(), 1) : g.id !== 'überfällig' ? g.items.find((t) => t.start)?.due : undefined
                   if (!day) return null
                   const prefix = g.id === 'heute' || g.id === 'morgen' ? undefined : dayLabel(day).replace(/^am /, '')
-                  return <GapHint todos={todos} day={day} prefix={prefix} onOpen={() => setGapsDay(day)} />
+                  return <GapHint todos={todos.filter((t) => !t.aside)} day={day} prefix={prefix} onOpen={() => setGapsDay(day)} />
                 })()}
               </section>
               {g.id === 'überfällig' && allDoneToday && <AllDoneLine>{allDoneText}</AllDoneLine>}
@@ -267,7 +327,7 @@ export function Todos({
                 <>
                   <ul className="overflow-hidden rounded-3xl bg-surface/60">
                     {planned.map((t) => (
-                      <TodoRow key={t.id} todo={t} planned goal={goalName(t)} onEdit={() => setEditing(t)} />
+                      <TodoRow key={t.id} {...rowProps(t)} planned />
                     ))}
                   </ul>
                   <p className="mt-2 px-1 text-xs text-muted">Wiederkehrende To-dos erscheinen erst kurz vor dem Termin in der Liste.</p>
@@ -299,7 +359,7 @@ export function Todos({
               {showDone && (
                 <ul className="overflow-hidden rounded-3xl bg-surface/60">
                   {done.map((t) => (
-                    <TodoRow key={t.id} todo={t} goal={goalName(t)} onEdit={() => setEditing(t)} />
+                    <TodoRow key={t.id} {...rowProps(t)} />
                   ))}
                 </ul>
               )}
@@ -308,6 +368,7 @@ export function Todos({
         </div>
       )}
 
+      {asideOpen && <AsideDrawer items={aside} onEdit={setEditing} onClose={() => setAsideOpen(false)} />}
       {gapsDay && <GapsSheet day={gapsDay} onNew={setEditing} onClose={() => setGapsDay(null)} />}
       {editing && <TodoEditor todo={editing} onClose={() => setEditing(null)} />}
       {moving && <MoveBlock cat={moving.cat} items={moving.items} onClose={() => setMoving(null)} />}
@@ -324,8 +385,14 @@ function TodoRow({
   tint,
   goal,
   onEdit,
+  selected,
+  onSelect,
 }: {
   todo: Todo
+  /** Im Auswahlmodus: ob die Zeile gewählt ist (undefined = kein Auswahlmodus) */
+  selected?: boolean
+  /** Langes Drücken startet die Auswahl, im Auswahlmodus wählt jedes Antippen an/ab */
+  onSelect: () => void
   /** Titel des verknüpften Ziels – dezent als Symbol */
   goal?: string
   group?: GroupId
@@ -365,22 +432,36 @@ function TodoRow({
   const now = group === 'heute' && !todo.done && isNow(todo)
   const title = planned ? `Erscheint ab ${formatDate(visibleFrom(todo))}` : undefined
   const [noteOpen, setNoteOpen] = useState(false)
+  const selecting = selected !== undefined
+  const press = useLongPress(onSelect, 450)
 
   return (
     <li
-      className={`flex border-b border-line/70 pr-4 last:border-0 ${extra ? 'items-stretch' : 'items-center'}`}
+      {...(selecting ? {} : press.handlers)}
+      className={`flex border-b border-line/70 pr-4 transition-colors select-none last:border-0 [-webkit-touch-callout:none] ${extra ? 'items-stretch' : 'items-center'} ${selected ? 'bg-bg' : ''}`}
       style={extra ? { minHeight: timedHeight(extra) } : undefined}
     >
+      {selecting ? (
+        <button type="button" aria-label={selected ? 'Abwählen' : 'Auswählen'} aria-pressed={selected} onClick={() => !press.consumed() && onSelect()} className="grid min-h-14 w-14 shrink-0 place-items-center self-start">
+          <SelectMark on={selected} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={todo.done ? 'Als offen markieren' : 'Erledigt'}
+          onClick={(e) => !press.consumed() && check(todo, e.currentTarget, tint)}
+          className="grid min-h-14 w-14 shrink-0 place-items-center self-start"
+        >
+          <CheckCircle checked={checked} color={pending} />
+        </button>
+      )}
+      {/* Hohe Blöcke: Inhalt oben, die ganze Fläche bleibt antippbar */}
       <button
         type="button"
-        aria-label={todo.done ? 'Als offen markieren' : 'Erledigt'}
-        onClick={(e) => check(todo, e.currentTarget, tint)}
-        className="grid min-h-14 w-14 shrink-0 place-items-center self-start"
+        // Der Klick nach dem langen Drücken soll die gerade gestartete Auswahl nicht gleich wieder aufheben
+        onClick={() => !press.consumed() && (selecting ? onSelect() : onEdit())}
+        className={`flex min-h-14 min-w-0 flex-1 touch-manipulation gap-3 py-2 text-left ${extra ? 'items-start pt-2.5' : 'items-center'}`}
       >
-        <CheckCircle checked={checked} color={pending} />
-      </button>
-      {/* Hohe Blöcke: Inhalt oben, die ganze Fläche bleibt antippbar */}
-      <button type="button" onClick={onEdit} className={`flex min-h-14 min-w-0 flex-1 gap-3 py-2 text-left ${extra ? 'items-start pt-2.5' : 'items-center'}`}>
         <span className={`min-w-0 flex-1 text-[15px] transition-colors ${checked ? 'text-muted line-through' : 'font-medium'}`}>
           {catEmoji && <SymbolIcon value={catEmoji} size={15} className="mr-1.5 -mt-0.5 inline-block text-brand" />}
           {todo.title}
@@ -394,8 +475,8 @@ function TodoRow({
         {points && level && todo.done && <span className="shrink-0 text-xs font-medium text-muted">+{LEVEL_POINTS[level]}</span>}
       </button>
       {/* Notiz-Symbol nur, wenn es eine Notiz gibt – angelegt wird sie im Editor */}
-      {todo.note && <NoteButton has label={todo.title} onClick={() => setNoteOpen(true)} className={`-mr-2 ml-1 ${extra ? 'mt-2' : ''}`} />}
-      {points && level && !todo.done && (
+      {todo.note && !selecting && <NoteButton has label={todo.title} onClick={() => setNoteOpen(true)} className={`-mr-2 ml-1 ${extra ? 'mt-2' : ''}`} />}
+      {points && level && !todo.done && !selecting && (
         <button
           type="button"
           aria-label={`Stufe ${levelInfo(level).label} (${pointsLabel(LEVEL_POINTS[level])}) – antippen zum Ändern`}
@@ -556,7 +637,8 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
     const moved = due === todo.due ? {} : { movedFrom: undefined }
     // Uhrzeit im Editor geändert = gilt jetzt auch für die Serie; die gemerkte (nach „Uhrzeiten für heute entfernen“) verfällt
     const series = (times.start ?? '') !== (todo.start ?? '') ? { seriesStart: undefined, seriesEnd: undefined } : {}
-    const data = { title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, signal: signal || undefined, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved, ...series }
+    // Beiseitegelegt und wieder ein Datum gewählt = zurückgeholt
+    const data = { aside: todo.aside && !due ? true : undefined, title: clean, due, fixed: due ? fixed : undefined, ...times, category: cat, goal, level: points ? level : todo.level, signal: signal || undefined, repeat: rep, repeatDay, note: note.trim() || undefined, ...moved, ...series }
     if (todo.id) await db.todos.update(todo.id, data)
     else await db.todos.add({ ...data, id: newId(), done: false, createdAt: Date.now() } as Todo)
     onClose()
@@ -748,6 +830,19 @@ function TodoEditor({ todo, onClose }: { todo: Draft; onClose: () => void }) {
             </Button>
           </div>
         )}
+        {/* Gerade ehrlicherweise nicht vor, aber auch nicht löschen: beiseitelegen bzw. zurückholen */}
+        {todo.id && !todo.done && !askDelete && (
+          <button
+            type="button"
+            onClick={async () => {
+              await setAside([todo as Todo], !todo.aside)
+              onClose()
+            }}
+            className="mx-auto -mt-2 flex h-10 items-center gap-1.5 px-3 text-sm text-muted"
+          >
+            {todo.aside ? <><Undo2 size={14} /> Zurückholen</> : <><CirclePause size={14} /> Beiseitelegen</>}
+          </button>
+        )}
         {/* Versehentlich abgehakt? Dezent unter den Buttons wieder öffnen (entfernt auch ein offenes Folge-To-do) */}
         {todo.id && todo.done && (
           <button
@@ -789,6 +884,192 @@ function SignalBar({ count, onClear }: { count: number; onClear: () => void }) {
       <button type="button" onClick={onClear} aria-label="Alle To-dos zeigen" title="Alle To-dos zeigen" className="grid size-10 shrink-0 place-items-center rounded-full text-ink transition active:scale-90">
         <X size={17} />
       </button>
+    </div>
+  )
+}
+
+/**
+ * To-dos beiseitelegen bzw. zurückholen (mit kurzer Bestätigung).
+ * Beiseitegelegte haben kein Datum und keine Uhrzeit mehr, sind also nie überfällig. Wiederkehrende behalten den Rhythmus
+ * und starten beim Zurückholen heute neu; alle anderen kommen ohne Termin zurück.
+ */
+async function setAside(items: Todo[], aside: boolean) {
+  if (!items.length) return
+  const t = today()
+  await db.todos.bulkUpdate(
+    items.map((x) => ({
+      key: x.id,
+      changes: aside
+        ? { aside: true, due: undefined, fixed: undefined, start: undefined, end: undefined, movedFrom: undefined, seriesStart: undefined, seriesEnd: undefined }
+        : { aside: undefined, ...(x.repeat && { due: t, fixed: true, repeatDay: fromISO(t).getDate() }) },
+    })),
+  )
+  const n = items.length
+  toast(aside ? (n === 1 ? 'Beiseitegelegt' : `${n} To-dos beiseitegelegt`) : n === 1 ? 'Zurückgeholt' : `${n} To-dos zurückgeholt`)
+}
+
+/** Auswahl-Markierung im Auswahlmodus – bewusst anders als der Abhak-Kreis (eckiger, gefüllt in `ink`), damit man es nicht mit „erledigt“ verwechselt */
+function SelectMark({ on }: { on?: boolean }) {
+  return (
+    <span className={`grid size-6 shrink-0 place-items-center rounded-lg border-2 transition ${on ? 'border-ink bg-ink text-surface' : 'border-line bg-surface'}`}>
+      {on && <Check size={14} strokeWidth={3} />}
+    </span>
+  )
+}
+
+/**
+ * Kopf im Auswahlmodus: Anzahl, alle auswählen und die Aktionen – in der Liste Beiseitelegen, in der Seitenleiste Zurückholen – und Löschen.
+ * Erledigte werden beim Löschen nur archiviert, damit die Punkte-Rückblicke stimmen.
+ */
+function SelectionBar({
+  selected,
+  selectable,
+  onChange,
+  onDone,
+  restore,
+}: {
+  selected: Set<string>
+  selectable: Todo[]
+  onChange: (s: Set<string>) => void
+  onDone: () => void
+  /** In der Seitenleiste: Zurückholen statt Beiseitelegen */
+  restore?: boolean
+}) {
+  // Gewählte, die noch zu sehen sind (z. B. nach dem Einklappen eines Abschnitts zählen sie nicht mehr)
+  const chosen = selectable.filter((t) => selected.has(t.id))
+  const all = selectable.length > 0 && chosen.length === selectable.length
+  const open = chosen.filter((t) => !t.done)
+
+  // Escape (am Rechner) beendet die Auswahl
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      onDone()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onDone])
+
+  const toggleAside = async () => {
+    await setAside(open, !restore)
+    onDone()
+  }
+  const remove = async () => {
+    const n = chosen.length
+    const recurring = open.some((t) => t.repeat)
+    const msg = `${n === 1 ? 'Ein To-do' : `${n} To-dos`} löschen?${recurring ? ' Wiederkehrende enden damit.' : ''}`
+    if (!(await confirmDialog(msg, 'Löschen'))) return
+    const done = chosen.filter((t) => t.done)
+    await db.transaction('rw', db.todos, async () => {
+      await db.todos.bulkDelete(open.map((t) => t.id))
+      await db.todos.bulkUpdate(done.map((t) => ({ key: t.id, changes: { archived: true } })))
+    })
+    toast(n === 1 ? 'Gelöscht' : `${n} To-dos gelöscht`)
+    onDone()
+  }
+
+  return (
+    <div className="space-y-2 px-3 pt-2 pb-3">
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={onDone} aria-label="Auswahl beenden" title="Auswahl beenden" className="grid size-10 shrink-0 place-items-center rounded-full text-muted transition active:scale-90">
+          <X size={20} />
+        </button>
+        <span className="min-w-0 flex-1 truncate font-serif text-xl font-[600]">{chosen.length} ausgewählt</span>
+        <button
+          type="button"
+          onClick={() => onChange(all ? new Set() : new Set(selectable.map((t) => t.id)))}
+          className="flex h-10 shrink-0 items-center px-2 text-sm font-semibold text-brand"
+        >
+          {all ? 'Keine auswählen' : 'Alle auswählen'}
+        </button>
+      </div>
+      <div className="flex gap-2 px-1">
+        <button
+          type="button"
+          disabled={!open.length}
+          onClick={toggleAside}
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-surface text-[15px] font-semibold text-ink transition active:scale-[.98] disabled:opacity-40"
+        >
+          {restore ? <Undo2 size={17} className="text-brand" /> : <CirclePause size={17} className="text-brand" />}
+          {restore ? 'Zurückholen' : 'Beiseitelegen'}
+        </button>
+        <button
+          type="button"
+          disabled={!chosen.length}
+          onClick={remove}
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-surface text-[15px] font-semibold text-warn transition active:scale-[.98] disabled:opacity-40"
+        >
+          <Trash2 size={17} /> Löschen
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Seitenleiste von rechts mit den beiseitegelegten To-dos. Antippen öffnet das To-do,
+ * langes Drücken startet die Auswahl zum Zurückholen oder Löschen.
+ */
+function AsideDrawer({ items, onEdit, onClose }: { items: Todo[]; onEdit: (t: Todo) => void; onClose: () => void }) {
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  // Alles zurückgeholt oder gelöscht → Leiste schließt sich
+  useEffect(() => {
+    if (!items.length) onClose()
+  }, [items.length, onClose])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <div className="absolute inset-0 bg-ink/25 backdrop-blur-[2px] animate-[fade-in_.2s_ease-out]" onClick={onClose} />
+      <aside
+        role="dialog"
+        aria-label="Beiseitegelegt"
+        className="absolute inset-y-0 right-0 flex w-[min(22rem,88vw)] flex-col bg-bg pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] animate-[drawer-in_.28s_cubic-bezier(.2,.9,.3,1)]"
+      >
+        {selected ? (
+          <div className="border-b border-line">
+            <SelectionBar selected={selected} selectable={items} onChange={setSelected} onDone={() => setSelected(null)} restore />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 px-5 pt-5 pb-1">
+            <h2 className="min-w-0 flex-1 font-serif text-2xl leading-[1.1] font-[600]">Beiseitegelegt</h2>
+            <button type="button" onClick={onClose} aria-label="Schließen" className="-mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted transition active:scale-90">
+              <X size={20} />
+            </button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">
+          {!selected && <p className="px-1 pb-3 text-xs text-muted">Gerade nicht dran – ohne Datum, nie zu spät. Lang drücken zum Zurückholen.</p>}
+          <ul className="overflow-hidden rounded-3xl bg-surface">
+            {items.map((t) => (
+              <TodoRow
+                key={t.id}
+                todo={t}
+                onEdit={() => onEdit(t)}
+                selected={selected ? selected.has(t.id) : undefined}
+                onSelect={() =>
+                  setSelected((cur) => {
+                    if (!cur) return new Set([t.id])
+                    const next = new Set(cur)
+                    if (next.has(t.id)) next.delete(t.id)
+                    else next.add(t.id)
+                    return next
+                  })
+                }
+              />
+            ))}
+          </ul>
+        </div>
+      </aside>
     </div>
   )
 }

@@ -61,7 +61,7 @@ async function announce(todo: Todo, strength: Strength, tone: Tone, symbol: stri
   const gained = strength ? ` · ${pointsLabel(strength)} gesammelt` : ''
 
   // „Heute“ ist leer – nur, wenn gerade ein To-do von heute abgehakt wurde
-  const dayDone = groupOf(todo.due) === 'heute' && !all.some((x) => !x.done && !x.archived && !isPlanned(x) && groupOf(x.due) === 'heute')
+  const dayDone = groupOf(todo.due) === 'heute' && !all.some((x) => !x.done && !x.archived && !x.aside && !isPlanned(x) && groupOf(x.due) === 'heute')
 
   let week: { total: number; goal: number } | undefined
   if (pointsOn && goal && strength) {

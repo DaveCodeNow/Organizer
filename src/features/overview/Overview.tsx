@@ -19,7 +19,7 @@ import { habitStreak } from '../goals/Habits'
 export default function Overview() {
   const costs = useLiveQuery(() => db.fixedCosts.toArray(), [])
   const openItems = useLiveQuery(() => db.listItems.filter((i) => !i.checked).count(), [], 0)
-  const todos = useLiveQuery(() => db.todos.filter((t) => !t.done).toArray(), [])
+  const todos = useLiveQuery(() => db.todos.filter((t) => !t.done && !t.aside).toArray(), [])
   const goals = useLiveQuery(() => db.goals.filter((g) => !g.done).toArray(), [])
   const [editing, setEditing] = useState<ReturnType<typeof toDraft> | null>(null)
   // Fixkosten-Karte (Verträge + weitere Posten) ist standardmäßig eingeklappt; der Zustand wird pro Gerät gemerkt.

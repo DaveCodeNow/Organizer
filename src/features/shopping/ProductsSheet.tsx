@@ -6,7 +6,8 @@ import { CATEGORIES } from '../../lib/categories'
 import { suggestProducts } from '../../lib/products'
 import { CheckCircle, IconButton, Sheet, inputClass } from '../../components/ui'
 import { toast } from '../../components/Toast'
-import { ProductSheet, useLongPress } from './ProductSheet'
+import { ProductSheet } from './ProductSheet'
+import { useLongPress } from '../../lib/useLongPress'
 
 const norm = (s: string) => s.trim().toLowerCase()
 

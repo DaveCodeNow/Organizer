@@ -25,7 +25,7 @@ export function useCalendar() {
     const map = new Map<string, CalEvent[]>()
     const add = (day: string, e: CalEvent) => map.set(day, [...(map.get(day) ?? []), e])
 
-    for (const t of todos) if (!t.archived && t.due && isFixed(t)) add(t.due, { kind: 'todo', todo: t })
+    for (const t of todos) if (!t.archived && !t.aside && t.due && isFixed(t)) add(t.due, { kind: 'todo', todo: t })
     for (const g of goals) if (!g.done && g.targetDate) add(g.targetDate, { kind: 'ziel', goal: g })
     for (const c of costs) {
       const deadline = cancelDeadline(c)
