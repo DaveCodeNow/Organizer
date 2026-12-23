@@ -144,6 +144,8 @@ export function Todos({
     onEdit: () => setEditing(t),
     selected: selected ? selected.has(t.id) : undefined,
     onSelect: () => (selecting ? toggleSelected(t.id) : startSelecting(t.id)),
+    // Erneutes langes Drücken beendet die Auswahl
+    onLongPress: () => (selecting ? setSelected(null) : startSelecting(t.id)),
   })
   // Neues To-do im Filter: ist genau ein Ziel bzw. eine Kategorie gewählt, wird sie vorbelegt
   const preset = { goal: filter.goals.length === 1 ? filter.goals[0] : undefined, category: filter.cats.length === 1 ? filter.cats[0] : undefined }
@@ -387,8 +389,11 @@ function TodoRow({
   onEdit,
   selected,
   onSelect,
+  onLongPress,
 }: {
   todo: Todo
+  /** Langes Drücken: startet die Auswahl bzw. beendet sie im Auswahlmodus */
+  onLongPress: () => void
   /** Im Auswahlmodus: ob die Zeile gewählt ist (undefined = kein Auswahlmodus) */
   selected?: boolean
   /** Langes Drücken startet die Auswahl, im Auswahlmodus wählt jedes Antippen an/ab */
@@ -433,11 +438,11 @@ function TodoRow({
   const title = planned ? `Erscheint ab ${formatDate(visibleFrom(todo))}` : undefined
   const [noteOpen, setNoteOpen] = useState(false)
   const selecting = selected !== undefined
-  const press = useLongPress(onSelect, 450)
+  const press = useLongPress(onLongPress, 450)
 
   return (
     <li
-      {...(selecting ? {} : press.handlers)}
+      {...press.handlers}
       className={`flex border-b border-line/70 pr-4 transition-colors select-none last:border-0 [-webkit-touch-callout:none] ${extra ? 'items-stretch' : 'items-center'} ${selected ? 'bg-bg' : ''}`}
       style={extra ? { minHeight: timedHeight(extra) } : undefined}
     >
@@ -1056,6 +1061,7 @@ function AsideDrawer({ items, onEdit, onClose }: { items: Todo[]; onEdit: (t: To
                 todo={t}
                 onEdit={() => onEdit(t)}
                 selected={selected ? selected.has(t.id) : undefined}
+                onLongPress={() => setSelected(selected ? null : new Set([t.id]))}
                 onSelect={() =>
                   setSelected((cur) => {
                     if (!cur) return new Set([t.id])
