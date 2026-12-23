@@ -9,6 +9,7 @@ import { CONTRACTS, INTERVALS, adoptRent, contractStatus, euro, perMonth, rentLi
 import { CostEditor, toDraft } from './CostEditor'
 import { WeekCalendar } from './WeekCalendar'
 import { NotebookButton } from './Notebook'
+import { WeekPlanLine } from './WeekPlan'
 import { AccountButton } from '../account/AccountButton'
 import { usePointsSettings, weekStats } from '../goals/points'
 import { WeekProgress } from '../goals/PointsUI'
@@ -77,8 +78,9 @@ export default function Overview() {
           <Tile icon={CircleCheck} value={dueTodos} label="To-dos fällig" warn={dueTodos > 0} onClick={() => navigate('goals')} />
           <Tile icon={Target} value={goals.length} label={goals.length ? `Ziele · ${goalProgress} %` : 'Ziele aktiv'} onClick={() => navigate('goals')} />
         </section>
-        {/* Dezente Zeilen unter den Kacheln: Wochenpunkte und laufende Habit-Serien */}
-        <div className="-mt-2 empty:hidden">
+        {/* Dezente Zeilen unter den Kacheln: Wochenplan (was gerade läuft), Wochenpunkte und laufende Habit-Serien */}
+        <div className="-mt-2">
+          <WeekPlanLine />
           {weekPoints !== undefined && <WeekProgress points={weekPoints} goal={points.weeklyGoal} label="diese Woche" onClick={() => navigate('goals')} />}
           <HabitFlames />
         </div>

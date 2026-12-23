@@ -153,6 +153,21 @@ export interface DayNote {
 
 /** Punkte-Stufen für To-dos. Gespeichert wird nur die Stufe, die Punktzahl kommt aus LEVEL_POINTS (features/goals/points.ts). */
 export type Level = 'leicht' | 'mittel' | 'wichtig'
+/**
+ * Block im Wochenzeitplan (Übersicht → Wochenplan), z. B. „Deep Work“ Mo–Fr 9:00–12:30.
+ * Bewusst unabhängig von den To-dos: grobe Zeiträume für Aktivitäten, keine Termine.
+ */
+export interface WeekBlock {
+  id: string
+  title: string
+  /** Wochentage, 0 = Montag … 6 = Sonntag */
+  days: number[]
+  /** „HH:MM“, `end` liegt nach `start` (keine Blöcke über Mitternacht) */
+  start: string
+  end: string
+  createdAt: number
+}
+
 
 export type Repeat = 'tag' | 'woche' | 'zweiwochen' | 'monat' | 'quartal' | 'halbjahr' | 'jahr'
 
@@ -242,6 +257,7 @@ export const db = new Dexie('haushalt') as Dexie & {
   dayNotes: EntityTable<DayNote, 'id'>
 }
 
+  weekBlocks: EntityTable<WeekBlock, 'id'>
 db.version(1).stores({
   listItems: '++id, name, category',
   recipes: '++id, name',
@@ -345,6 +361,10 @@ db.version(12).stores({
 
 /**
  * „Haushalt & Drogerie“ wurde geteilt: bisher unter Haushalt einsortierte Drogerie-Produkte einmalig umsortieren.
+db.version(13).stores({
+  weekBlocks: 'id',
+})
+
  * Läuft über normale Transaktionen (nicht im Dexie-Upgrade), damit der Sync die Änderung mitbekommt.
  */
 export async function migrateDrogerie() {
