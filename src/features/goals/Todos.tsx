@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarArrowRight, Check, ChevronDown, CirclePause, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, Signal, StickyNote, Target, TimerOff, Trash2, Undo2, X } from 'lucide-react'
+import { CalendarArrowRight, Check, ChevronDown, ChevronRight, CirclePause, Plus, CircleCheck, Repeat as RepeatIcon, RotateCcw, Signal, StickyNote, Target, TimerOff, Trash2, Undo2, X } from 'lucide-react'
 import { useLongPress } from '../../lib/useLongPress'
 import { SymbolIcon } from '../../components/icons'
 import { db, type Level, type Repeat, type Todo, newId } from '../../lib/db'
@@ -54,7 +54,7 @@ export function Todos({
   const [editing, setEditing] = useState<Draft | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [showPlanned, setShowPlanned] = useState(false)
-  // Seitenleiste mit den beiseitegelegten To-dos (Lasche am rechten Rand)
+  // Seitenleiste mit den beiseitegelegten To-dos (Zeile „Beiseitegelegt“ unter der Ansichtsauswahl)
   const [asideOpen, setAsideOpen] = useState(false)
   // Auswahlmodus (langes Drücken auf ein To-do): IDs der gewählten To-dos, null = kein Auswahlmodus
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -64,7 +64,6 @@ export function Todos({
   const [gapsDay, setGapsDay] = useState<string | null>(null)
 
   const { groups, done, planned, aside } = useMemo(() => {
-    // Beiseitegelegte stehen nur eingeklappt unten – nicht in den Zeitgruppen, nicht unter „Geplant“
     // Alle beiseitegelegten, unabhängig vom Filter – sie stehen in der Seitenleiste, nicht in der Liste
     const aside = (todos ?? []).filter((t) => t.aside && !t.done).sort((a, b) => b.createdAt - a.createdAt)
     const active = (visible ?? []).filter((t) => !t.aside)
@@ -90,6 +89,15 @@ export function Todos({
       return next
     })
   const startSelecting = (id: string) => setSelected(new Set([id]))
+  // Langes Drücken auf eine Kategorie-Zeile: alle To-dos darunter auswählen – sind sie schon alle gewählt, wieder abwählen
+  const selectBlock = (items: Todo[]) => () =>
+    setSelected((cur) => {
+      const ids = items.map((t) => t.id)
+      const next = new Set(cur)
+      if (cur && ids.every((id) => cur.has(id))) ids.forEach((id) => next.delete(id))
+      else ids.forEach((id) => next.add(id))
+      return next
+    })
 
   // Punkte für heute: schon heute erledigte (auch archivierte) + noch offene in „Heute“ (Überfällige zählen erst, wenn sie auf heute gesetzt werden).
   const todayPoints = useMemo(() => {
@@ -144,8 +152,8 @@ export function Todos({
     onEdit: () => setEditing(t),
     selected: selected ? selected.has(t.id) : undefined,
     onSelect: () => (selecting ? toggleSelected(t.id) : startSelecting(t.id)),
-    // Erneutes langes Drücken beendet die Auswahl
-    onLongPress: () => (selecting ? setSelected(null) : startSelecting(t.id)),
+    // Langes Drücken wählt das To-do sofort aus; auf ein schon gewähltes beendet es die Auswahl
+    onLongPress: () => (!selected ? startSelecting(t.id) : selected.has(t.id) ? setSelected(null) : toggleSelected(t.id)),
   })
   // Neues To-do im Filter: ist genau ein Ziel bzw. eine Kategorie gewählt, wird sie vorbelegt
   const preset = { goal: filter.goals.length === 1 ? filter.goals[0] : undefined, category: filter.cats.length === 1 ? filter.cats[0] : undefined }
@@ -156,24 +164,6 @@ export function Todos({
         <div className="fixed inset-x-0 top-0 z-40 border-b border-line bg-bg pt-[env(safe-area-inset-top)] animate-[fade-in_.15s_ease-out]">
           <div className="mx-auto max-w-lg">
             <SelectionBar selected={selected} selectable={selectable} onChange={setSelected} onDone={() => setSelected(null)} />
-          </div>
-        </div>
-      )}
-
-      {/* Lasche am rechten Rand: öffnet die beiseitegelegten To-dos */}
-      {aside.length > 0 && !selecting && (
-        <div className="pointer-events-none fixed inset-x-0 top-[42%] z-30">
-          <div className="mx-auto flex max-w-lg justify-end">
-            <button
-              type="button"
-              onClick={() => setAsideOpen(true)}
-              aria-label={`Beiseitegelegt: ${aside.length}`}
-              title="Beiseitegelegt"
-              className="pointer-events-auto flex w-10 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-line bg-surface py-3 text-brand transition active:scale-95"
-            >
-              <CirclePause size={18} />
-              <span className="text-xs font-semibold text-muted">{aside.length}</span>
-            </button>
           </div>
         </div>
       )}
@@ -194,6 +184,19 @@ export function Todos({
         </div>
       </div>
       )}
+
+      {/* Dauerhaft zwischen Ansichtsauswahl und Liste: öffnet die beiseitegelegten To-dos */}
+      <div className="flex px-5">
+        <button
+          type="button"
+          onClick={() => setAsideOpen(true)}
+          className="-ml-1 flex h-10 items-center gap-2 px-1 text-sm text-muted transition active:scale-95"
+        >
+          <CirclePause size={16} className="shrink-0 text-brand" />
+          Beiseitegelegt{aside.length > 0 && <span className="font-semibold text-ink">· {aside.length}</span>}
+          <ChevronRight size={15} className="shrink-0" />
+        </button>
+      </div>
 
       {points.enabled && week && (
         <div className="space-y-1 px-5 pt-1">
@@ -273,9 +276,12 @@ export function Todos({
                         const prev = i > 0 ? findCategory(cats, timed[i - 1].category) : undefined
                         // Neue Zeile, wenn die Kategorie wechselt; ohne Kategorie nach einer mit Kategorie: „Ohne Kategorie“, damit es nicht dazugehörig wirkt
                         const showCat = cat ? prev?.id !== cat.id : !!prev
+                        // To-dos unter dieser Zeile: die folgenden derselben Kategorie (bzw. ohne)
+                        const end = timed.findIndex((x, j) => j > i && findCategory(cats, x.category)?.id !== cat?.id)
+                        const block = timed.slice(i, end < 0 ? undefined : end)
                         return (
                           <Fragment key={t.id}>
-                            {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} onMove={cat && move(cat)} />}
+                            {showCat && <CategoryLine cat={cat} tint={cat && tints?.get(cat.id)} onMove={cat && move(cat)} onLongPress={selectBlock(block)} />}
                             <TodoRow {...rowProps(t)} group={g.id} timed hideCategory tint={tintOf(t)} />
                           </Fragment>
                         )
@@ -298,7 +304,7 @@ export function Todos({
                     // Farbmodus: nur die Kategorie-Zwischenzeile bekommt einen Pastellton, die To-dos bleiben farblos
                     const tint = b.cat ? tints?.get(b.cat.id) : undefined
                     return [
-                      b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} onMove={move(b.cat)} />,
+                      b.cat && <CategoryLine key={`cat-${b.cat.id}`} cat={b.cat} tint={tint} onMove={move(b.cat)} onLongPress={selectBlock(b.items)} />,
                       ...b.items.map((t) => <TodoRow key={t.id} {...rowProps(t)} group={g.id} hideCategory tint={tintOf(t)} />),
                     ]
                   })}
@@ -524,14 +530,17 @@ function GroupTitle({ day, dayName, action, children }: { day?: string; dayName:
 }
 
 /** Kategorie-Zwischenzeile in den Zeitgruppen; im Farbmodus mit Pastellton. Ohne Kategorie: schlichte Zeile „Ohne Kategorie“. */
-export function CategoryLine({ cat, tint, onMove }: { cat?: CategoryInfo; tint?: string; onMove?: () => void }) {
+export function CategoryLine({ cat, tint, onMove, onLongPress }: { cat?: CategoryInfo; tint?: string; onMove?: () => void; /** Alle To-dos darunter auswählen */ onLongPress?: () => void }) {
+  const press = useLongPress(onLongPress ?? (() => {}), 450)
   return (
-    <li className={`flex items-center gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'} ${onMove ? 'pr-1' : ''}`}>
+    <li
+      {...(onLongPress ? press.handlers : {})}
+      className={`flex items-center select-none [-webkit-touch-callout:none] gap-1.5 px-4 text-xs font-semibold ${tint ? `${tint} py-2 text-ink` : 'pt-3 pb-1 text-muted'} ${onMove ? 'pr-1' : ''}`}>
       {cat && <SymbolIcon value={cat.emoji} size={14} className="shrink-0 text-brand" />}
       <span className="min-w-0 flex-1 truncate">{cat ? cat.name : 'Ohne Kategorie'}</span>
       {/* Dezent rechts: ganzen Block verschieben; negativer Rand hält die Zeile flach, die Tippfläche bleibt 40px */}
       {onMove && (
-        <button type="button" onClick={onMove} aria-label={`${cat?.name} auf einen anderen Tag verschieben`} title="Block verschieben" className="-my-3 grid size-10 shrink-0 place-items-center rounded-full text-muted transition active:scale-90">
+        <button type="button" onClick={() => !press.consumed() && onMove()} aria-label={`${cat?.name} auf einen anderen Tag verschieben`} title="Block verschieben" className="-my-3 grid size-10 shrink-0 place-items-center rounded-full text-muted transition active:scale-90">
           <CalendarArrowRight size={16} />
         </button>
       )}
@@ -1018,10 +1027,12 @@ function SelectionBar({
  */
 function AsideDrawer({ items, onEdit, onClose }: { items: Todo[]; onEdit: (t: Todo) => void; onClose: () => void }) {
   const [selected, setSelected] = useState<Set<string> | null>(null)
-  // Alles zurückgeholt oder gelöscht → Leiste schließt sich
+  // Alles zurückgeholt oder gelöscht → Leiste schließt sich (leer geöffnet bleibt sie offen und sagt das)
+  const [hadItems, setHadItems] = useState(items.length > 0)
   useEffect(() => {
-    if (!items.length) onClose()
-  }, [items.length, onClose])
+    if (items.length) setHadItems(true)
+    else if (hadItems) onClose()
+  }, [items.length, hadItems, onClose])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -1053,15 +1064,19 @@ function AsideDrawer({ items, onEdit, onClose }: { items: Todo[]; onEdit: (t: To
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">
-          {!selected && <p className="px-1 pb-3 text-xs text-muted">Gerade nicht dran – ohne Datum, nie zu spät. Lang drücken zum Zurückholen.</p>}
-          <ul className="overflow-hidden rounded-3xl bg-surface">
+          {!selected && (
+            <p className="px-1 pb-3 text-xs text-muted">
+              {items.length ? 'Gerade nicht dran – ohne Datum, nie zu spät. Lang drücken zum Zurückholen.' : 'Nichts beiseitegelegt. To-dos, die gerade nicht dran sind, lang drücken und beiseitelegen.'}
+            </p>
+          )}
+          <ul className="overflow-hidden rounded-3xl bg-surface empty:hidden">
             {items.map((t) => (
               <TodoRow
                 key={t.id}
                 todo={t}
                 onEdit={() => onEdit(t)}
                 selected={selected ? selected.has(t.id) : undefined}
-                onLongPress={() => setSelected(selected ? null : new Set([t.id]))}
+                onLongPress={() => setSelected(!selected ? new Set([t.id]) : selected.has(t.id) ? null : new Set(selected).add(t.id))}
                 onSelect={() =>
                   setSelected((cur) => {
                     if (!cur) return new Set([t.id])
