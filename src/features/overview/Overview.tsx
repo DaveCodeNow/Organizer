@@ -9,6 +9,7 @@ import { CONTRACTS, INTERVALS, adoptRent, contractStatus, euro, perMonth, rentLi
 import { CostEditor, toDraft } from './CostEditor'
 import { WeekCalendar } from './WeekCalendar'
 import { NotebookButton } from './Notebook'
+import { ThemeButton } from '../../components/ThemeButton'
 import { WeekPlanLine } from './WeekPlan'
 import { AccountButton } from '../account/AccountButton'
 import { usePointsSettings, weekStats } from '../goals/points'
@@ -65,6 +66,7 @@ export default function Overview() {
     <>
       <PageHeader eyebrow={<Brand />} title={<>Dein <em>Zuhause</em></>} subtitle={dateLabel} action={
           <div className="flex gap-2">
+            <ThemeButton />
             <NotebookButton />
             <AccountButton />
           </div>

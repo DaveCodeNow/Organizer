@@ -15,6 +15,8 @@
   --color-ink: #2b2620;
   --color-muted: #6b6157;
   --color-line: #ddd2c2;
+  /* Abdunklung hinter Sheets und Rückfragen (Alpha fest eingebaut, im Neon-Modus kräftiger) */
+  --color-scrim: rgb(43 38 32 / 0.25);
 
   /* Gedecktes Salbeigrün – die einzige kräftige Farbe, pro Ansicht nur ein dominanter Einsatz */
   --color-brand: #3f5e4b;
@@ -61,6 +63,74 @@
   --radius-2xl: 1.25rem;
   --radius-3xl: 1.75rem;
 
+}
+
+/*
+ * Darkmode (lib/theme.ts setzt data-theme am <html>): dieselben Tokens, nur andere Werte –
+ * fast Schwarz statt Creme, Karten eine Spur heller mit feinem Rand, sattes (nicht grelles) Orange als einzige kräftige Farbe.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #111113;
+  --color-surface: #1a1a1d;
+  --color-sand: #26262b;
+  --color-ink: #f2f2f3;
+  --color-muted: #9d9da6;
+  --color-line: #2c2c31;
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  /* Orange – einzige kräftige Farbe, pro Ansicht nur ein dominanter Einsatz */
+  --color-brand: #e96a17;
+  --color-brand-soft: #26262b;
+  --color-brand-ink: #f08a45;
+  --color-caramel: #6f6c6a; /* neutrales Grau, damit Orange die einzige Akzentfarbe bleibt */
+
+  /* Kategorie-Flächen: fast schwarz, nur leicht getönt */
+  --color-cat-obst: #1f251b;
+  --color-cat-brot: #272219;
+  --color-cat-kuehl: #1a2328;
+  --color-cat-fleisch: #2a1c1c;
+  --color-cat-vorrat: #25211b;
+  --color-cat-gewuerze: #24241a;
+  --color-cat-tk: #182626;
+  --color-cat-getraenke: #211d2a;
+  --color-cat-snacks: #2a2018;
+  --color-cat-haushalt: #1a2621;
+  --color-cat-drogerie: #281d24;
+  --color-cat-sonstiges: #1d202b;
+
+  /* Abhak-Feier: gedeckte, auf Schwarz gut sichtbare Töne */
+  --color-cat-obst-deep: #9cbf7c;
+  --color-cat-brot-deep: #d9b56a;
+  --color-cat-kuehl-deep: #82b0c6;
+  --color-cat-fleisch-deep: #d98b7a;
+  --color-cat-vorrat-deep: #c4a57c;
+  --color-cat-gewuerze-deep: #c4bf6e;
+  --color-cat-tk-deep: #74bab7;
+  --color-cat-getraenke-deep: #a795cc;
+  --color-cat-snacks-deep: #e0a06e;
+  --color-cat-haushalt-deep: #82b99a;
+  --color-cat-drogerie-deep: #cc93ae;
+  --color-cat-sonstiges-deep: #969dc8;
+
+  --color-flame: #e96a17;
+  --color-flame-soft: #f5b14a;
+
+  --color-warn: #f05d5e;
+  --color-warn-soft: #2e1a1a;
+}
+
+/* Auf Schwarz reicht die Abstufung nicht: Karten und Flächen bekommen einen feinen Rand (innen, ändert keine Maße) */
+:root[data-theme='dark'] :is(.bg-surface, .bg-surface\/60) {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+/* Leichtes Glühen des Orange – nur an Akzentflächen und betonten Wörtern, bewusst schwach (filter lässt Ringe/box-shadow unberührt) */
+:root[data-theme='dark'] .bg-brand {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--color-brand) 30%, transparent));
+}
+:root[data-theme='dark'] .font-serif em {
+  text-shadow: 0 0 10px color-mix(in srgb, var(--color-brand) 30%, transparent);
 }
 
 html,

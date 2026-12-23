@@ -44,7 +44,7 @@ export function Confirmer() {
   if (!req) return null
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center">
-      <div className="absolute inset-0 bg-ink/30 animate-[fade-in_.15s_ease-out]" onClick={() => close(false)} />
+      <div className="absolute inset-0 bg-scrim animate-[fade-in_.15s_ease-out]" onClick={() => close(false)} />
       <div role="alertdialog" aria-modal="true" aria-label={req.message} className="relative w-full max-w-sm rounded-[2rem] bg-surface p-6 animate-[sheet-in_.22s_cubic-bezier(.2,.9,.3,1)]">
         <p className="text-[15px] leading-snug font-medium">{req.message}</p>
         <div className="mt-5 flex gap-2">

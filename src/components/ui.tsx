@@ -104,7 +104,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       {/* Klicks direkt nach dem Öffnen ignorieren: sonst schließt das Loslassen nach langem Drücken das Sheet gleich wieder */}
-      <div className="absolute inset-0 bg-ink/25 backdrop-blur-[2px] animate-[fade-in_.2s_ease-out]" onClick={() => Date.now() - openedAt.current > 400 && onClose()} />
+      <div className="absolute inset-0 bg-scrim backdrop-blur-[2px] animate-[fade-in_.2s_ease-out]" onClick={() => Date.now() - openedAt.current > 400 && onClose()} />
       <div
         role="dialog"
         aria-label={title}

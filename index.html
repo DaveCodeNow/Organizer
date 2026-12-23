@@ -12,6 +12,15 @@
     <meta name="apple-mobile-web-app-title" content="HomeMind" />
     <meta name="application-name" content="HomeMind" />
     <title>HomeMind</title>
+    <!-- Darstellung vor dem ersten Zeichnen setzen (lib/theme.ts), sonst blitzt im Darkmode kurz Creme auf -->
+    <script>
+      try {
+        var t = localStorage.getItem('theme')
+        if (t === 'neon') t = 'dark'
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

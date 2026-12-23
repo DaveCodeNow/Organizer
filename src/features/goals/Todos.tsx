@@ -1045,7 +1045,7 @@ function AsideDrawer({ items, onEdit, onClose }: { items: Todo[]; onEdit: (t: To
 
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-ink/25 backdrop-blur-[2px] animate-[fade-in_.2s_ease-out]" onClick={onClose} />
+      <div className="absolute inset-0 bg-scrim backdrop-blur-[2px] animate-[fade-in_.2s_ease-out]" onClick={onClose} />
       <aside
         role="dialog"
         aria-label="Beiseitegelegt"

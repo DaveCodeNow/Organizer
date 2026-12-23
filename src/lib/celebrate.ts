@@ -124,7 +124,7 @@ export function burst(
 
 /** Zeile kurz im Pastellton aufleuchten lassen (nur „Wichtig“). */
 export function glow(el: Element, tone: Tone) {
-  el.animate([{ backgroundColor: 'rgba(255,251,245,0)' }, { backgroundColor: tone.soft, offset: 0.3 }, { backgroundColor: 'rgba(255,251,245,0)' }], {
+  el.animate([{ backgroundColor: 'transparent' }, { backgroundColor: tone.soft, offset: 0.3 }, { backgroundColor: 'transparent' }], {
     duration: 1100,
     easing: 'ease-in-out',
   })
