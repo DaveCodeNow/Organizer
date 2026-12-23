@@ -2,10 +2,11 @@
 
 /* static: alle Tokens landen als CSS-Variable im Build – die Abhak-Feier liest Kategorie-Farben per JS aus */
 @theme static {
-  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  /* Fraunces nur für Überschriften und Titel */
-  --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
-  /* DM Sans in 400 / 500 / 700 – „semibold“ wird bewusst zu 500 */
+  /* Bricolage Grotesque für Text und Überschriften – eigenwillige Grotesk, modern, aber warm */
+  --font-sans: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  /* `font-serif` bleibt der Name für Überschriften/Titel (dieselbe Schrift, enger gesetzt, siehe unten) */
+  --font-serif: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Text in 400 / 500 / 700 – „semibold“ wird bewusst zu 500 */
   --font-weight-semibold: 500;
 
   /* Warm, ruhig, wohnlich: Tiefe über Farbabstufung (Creme → Elfenbein), keine Schatten */
@@ -152,6 +153,15 @@ h1,
 h2,
 h3 {
   text-wrap: balance;
+}
+
+/* Überschriften: etwas enger und kräftig (700), wie die Grotesk es in großen Größen braucht.
+   In @layer base, damit font-[600], tracking-* usw. am Element weiter gewinnen. */
+@layer base {
+  .font-serif {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
 }
 
 /* Betonte Wörter in Überschriften: kursiv und in der Akzentfarbe */

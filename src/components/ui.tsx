@@ -7,7 +7,7 @@ export function PageHeader({ title, subtitle, action, eyebrow }: { title: ReactN
     <header className="flex items-end justify-between gap-3 px-5 pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] pb-5">
       <div className="min-w-0">
         {eyebrow && <div className="mb-3">{eyebrow}</div>}
-        <h1 className="font-serif text-[34px] leading-[1.1] font-normal tracking-tight">{title}</h1>
+        <h1 className="font-serif text-[34px] leading-[1.1] font-[700]">{title}</h1>
         {subtitle && <div className="mt-1.5 text-sm text-muted">{subtitle}</div>}
       </div>
       {action}
